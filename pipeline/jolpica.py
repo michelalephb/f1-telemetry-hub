@@ -9,11 +9,19 @@ BASE = "https://api.jolpi.ca/ergast/f1"
 HEADERS = {"User-Agent": "f1-telemetry-hub/0.1 (+https://github.com/michelalephb/f1-telemetry-hub)"}
 
 
+_last = [0.0]
+MIN_GAP_S = 0.35                    # Jolpica allows about 4 requests a second; a points Reel asks once per round
+
+
 def _get(path: str) -> dict:
-    for attempt in range(4):
+    for attempt in range(6):
+        wait = _last[0] + MIN_GAP_S - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
         r = requests.get(f"{BASE}/{path}", headers=HEADERS, timeout=30)
+        _last[0] = time.monotonic()
         if r.status_code == 429:
-            time.sleep(5 * (attempt + 1))
+            time.sleep(float(r.headers.get("Retry-After") or 0) or 8 * (attempt + 1))
             continue
         r.raise_for_status()
         return r.json()["MRData"]
