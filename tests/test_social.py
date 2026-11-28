@@ -801,3 +801,14 @@ def test_jolpica_backs_off_on_429(monkeypatch):
     monkeypatch.setattr(jolpica.time, "sleep", slept.append)
     assert jolpica._get("x") == {"ok": 1}
     assert sum(slept) >= 8
+
+
+def test_lusail_2026_q_report_gaps_add_up():
+    from pipeline.social.gp_facts import SESSION_NEWS
+    rows = SESSION_NEWS["LUSAIL"][2026]["Q"][0]["standings"]
+    assert rows[0] == ["RUS", "1:21.695"]
+    base = 81.695
+    official = {"ANT": 81.823, "NOR": 82.175, "PIA": 82.245}     # formula1.com and Autosport, 28 Nov 2026
+    for code, gap in rows[1:]:
+        if code in official:
+            assert abs(base + float(gap.lstrip("+")) - official[code]) < 1e-6
