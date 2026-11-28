@@ -812,3 +812,10 @@ def test_lusail_2026_q_report_gaps_add_up():
     for code, gap in rows[1:]:
         if code in official:
             assert abs(base + float(gap.lstrip("+")) - official[code]) < 1e-6
+
+
+def test_lusail_2026_q_extra_matches_si_gaps():
+    from pipeline.social.gp_facts import Q_EXTRA
+    x = Q_EXTRA[("LUSAIL", 2026)]
+    sec = lambda t: int(t.split(":")[0]) * 60 + float(t.split(":")[1])
+    assert abs(sec(x["LEC"]) - 81.695 - 1.260) < 1e-6 and abs(sec(x["HAM"]) - 81.695 - 1.413) < 1e-6
