@@ -779,3 +779,25 @@ def test_deleted_laps_from_race_control():
           {"date": "2026-11-28T14:59:00", "message": "GREEN LIGHT - PIT EXIT OPEN"}]
     assert deleted_laps(rc) == {(5, 83580)}
     assert deleted_laps([]) == set()
+
+
+def test_jolpica_backs_off_on_429(monkeypatch):
+    from pipeline import jolpica
+
+    class R:
+        def __init__(self, code):
+            self.status_code, self.headers = code, {}
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise RuntimeError(self.status_code)
+
+        def json(self):
+            return {"MRData": {"ok": 1}}
+
+    seq = [R(429), R(429), R(200)]
+    monkeypatch.setattr(jolpica.requests, "get", lambda *a, **k: seq.pop(0))
+    slept = []
+    monkeypatch.setattr(jolpica.time, "sleep", slept.append)
+    assert jolpica._get("x") == {"ok": 1}
+    assert sum(slept) >= 8
