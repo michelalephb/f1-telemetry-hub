@@ -727,4 +727,5 @@ def grid_pole(season, rnd, fastest: str):
 
 # Official best qualifying laps of drivers outside the session report's standings, for comparison Reels while Jolpica
 # has not published. Las Vegas 2026: PlanetF1 and grandprix.com (Q1 and Q2 columns), Pit Debrief, The Race, 21 Nov 2026.
-Q_EXTRA = {("LAS VEGAS", 2026): {"LEC": "1:35.040", "HAM": "1:35.253"}}
+Q_EXTRA = {("LAS VEGAS", 2026): {"LEC": "1:35.040", "HAM": "1:35.253"},
+           ("LUSAIL", 2026): {"LEC": "1:22.955", "HAM": "1:23.108"}}   # Autosport times; SI gaps +1.260, +1.413 to RUS 1:21.695
