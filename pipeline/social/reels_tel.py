@@ -311,6 +311,8 @@ def topspeed_data(oc, year: int, ck: int) -> dict:
 
 
 FP_NAMES = {"fp1": "Practice 1", "fp2": "Practice 2", "fp3": "Practice 3"}
+FP_LONG_NOTE = {"fp1": "🔎 FP1 runs are short and fuel loads vary: FP2 gives the real race read.",   # fp_long caption, per session
+                "fp3": "🔎 FP3 is mostly qualifying practice and short runs: FP2 gave the real race read."}
 
 
 def practice_data_ff1(year: int, event: str, fp: str) -> dict:
@@ -2756,7 +2758,7 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
                        "\n".join(lines),
                        f"🔴 Set on softs: {len(soft)} of {len(T)} teams. Practice: fuel loads and engine modes are unknown, "
                        "so read the order as a hint, not a verdict.",
-                       "📐 OpenF1 lap times and tyre stints.", "💬 Who was your favourite driver today?")
+                       f"📐 {D.get('source', 'OpenF1')} lap times and tyre stints.", "💬 Who was your favourite driver today?")
         else:
             T = [t for t in D["teams"] if t["run"]]
             if len(T) < 5:
@@ -2773,9 +2775,9 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
                     if gap2 >= 0.1 else f"🏁 For Sunday: {T[0]['team']} and {T[1]['team']} are within {gap2:.3f} s a lap. Too close to call.")
             cap = _cap(p, kind, f"🔁 {FP} at {name}: each team's longest run on one set of tyres, one dot per lap.",
                        "\n".join(lines),
-                       call if fp == "fp2" else "🔎 FP1 runs are short and fuel loads vary: FP2 gives the real race read.",
+                       call if fp == "fp2" else FP_LONG_NOTE.get(fp, FP_LONG_NOTE["fp1"]),
                        "📐 Runs of 6+ timed laps on one set; pit laps and laps more than 3% off the run's pace left out. "
-                       "Fuel loads and compounds differ between teams, so this is a hint, not a verdict. OpenF1 lap times and stints.",
+                       f"Fuel loads and compounds differ between teams, so this is a hint, not a verdict. {D.get('source', 'OpenF1')} lap times and stints.",
                        "💬 Who are you backing this weekend?")
     elif kind == "topspeed_race":                # every lap's speed trap, dot by dot (Michel, 24 Nov)
         from . import reels_cam

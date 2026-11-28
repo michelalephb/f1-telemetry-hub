@@ -758,3 +758,9 @@ def test_race_laps_ignores_a_stray_lap_past_the_flag():
     rows.append({"driver_number": 1, "lap_number": 58, "lap_duration": None})
     rows.append({"driver_number": 11, "lap_number": 58, "lap_duration": 120.0})
     assert race_laps(pd.DataFrame(rows)) == 57
+
+
+def test_fp_long_caption_note_names_its_session():
+    from pipeline.social.reels_tel import FP_LONG_NOTE, FP_NAMES
+    assert set(FP_LONG_NOTE) | {"fp2"} == set(FP_NAMES)
+    assert "FP3" in FP_LONG_NOTE["fp3"] and "FP1" not in FP_LONG_NOTE["fp3"]
