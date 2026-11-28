@@ -823,6 +823,6 @@ def test_lusail_2026_q_extra_matches_si_gaps():
 
 def test_board_gap_tag_has_no_minus_sign():
     from pipeline.social.reels_tel import gap_tag
-    assert gap_tag(-0.06) == "0.06 AHEAD" and gap_tag(0.16) == "+0.16"
+    assert gap_tag(-0.06) == "\u21910.06" and gap_tag(0.16) == "+0.16"
     for g in (-0.004, -0.0, 0.0, 0.004, -1.5, 2.0):
         assert "-" not in gap_tag(g)
