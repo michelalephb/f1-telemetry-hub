@@ -311,6 +311,7 @@ def topspeed_data(oc, year: int, ck: int) -> dict:
 
 
 FP_NAMES = {"fp1": "Practice 1", "fp2": "Practice 2", "fp3": "Practice 3"}
+SRC_LABEL = {"OpenF1": "OpenF1 (official timing)", "FastF1": "FastF1 (official timing)"}   # on screen source, practice Reels
 FP_LONG_NOTE = {"fp1": "🔎 FP1 runs are short and fuel loads vary: FP2 gives the real race read.",   # fp_long caption, per session
                 "fp3": "🔎 FP3 is mostly qualifying practice and short runs: FP2 gave the real race read."}
 
@@ -2747,7 +2748,8 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
             T = [t for t in D["teams"] if t["best"]]
             if len(T) < 8:
                 return None
-            reels_cam.team_reveal(p, T, video, [f"{FP}: one lap pace.", "Every team."], f"{name} {FP}, best lap per team")
+            reels_cam.team_reveal(p, T, video, [f"{FP}: one lap pace.", "Every team."], f"{name} {FP}, best lap per team",
+                                  src=f"Lap times and tyres: {SRC_LABEL.get(D.get('source'), SRC_LABEL['OpenF1'])}. Fuel loads unknown")
             T.sort(key=lambda t: t["best"]["lap_s"])
             lead = T[0]["best"]["lap_s"]
             soft = [t["team"] for t in T if t["best"]["compound"] == "SOFT"]
@@ -2764,7 +2766,8 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
             if len(T) < 5:
                 return None
             reels_cam.longrun_dots(p, T, video, [f"{FP}: race pace.", "Who is quickest over a run?"],
-                                   f"{name} {FP}, longest run per team", race_call=(fp == "fp2"))
+                                   f"{name} {FP}, longest run per team", race_call=(fp == "fp2"),
+                                   src=f"Runs of 6+ timed laps on one set. {D.get('source', 'OpenF1')} lap times. Fuel loads unknown")
             T.sort(key=lambda t: t["run"]["median"])
             lead = T[0]["run"]["median"]
             lines = [f"{k + 1}. {t['team']}: {drv(t['run']['code'], p.colors)} {lap_time(round(t['run']['median'] * 1000))} "
