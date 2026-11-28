@@ -290,6 +290,26 @@ NEWS: dict = {
 # (Michel, 19 Nov). SESSION_NEWS[gp][season][session code] = list of stories (news.session_story). Each line is
 # a fact found in at least two outlets; posted once each by social __main__ mode news, kind = session code.
 SESSION_NEWS: dict = {
+    "LUSAIL": {
+        2026: {
+            "Q": [
+                {
+                    "session": "Q", "session_name": "Qualifying", "when": "Sat 28 Nov, Lusail", "color": "#00D7B6",
+                    "title": "Russell on pole", "subtitle": "Mercedes front row, Antonelli 0.128 s back",
+                    "standings": [["RUS", "1:21.695"], ["ANT", "+0.128"], ["NOR", "+0.480"], ["PIA", "+0.550"],
+                                  ["HAD", "+0.596"], ["VER", "+0.637"]],
+                    "notes": ["Russell 1:21.695, 0.128 s clear of Antonelli",
+                              "Hadjar out qualifies Verstappen, P5 and P6",
+                              "Leclerc P7, 1.260 s off pole"],
+                    "source": "Sources: formula1.com, Autosport, SI, Motorsport Week, 28 Nov 2026",
+                    "sources": ["https://www.formula1.com/en/latest/article/russell-seizes-pole-position-for-qatar-grand-prix-ahead-of-antonelli-and-norris.35eDWSp6CLyv0Nmq5zxhXi",
+                                "https://www.autosport.com/f1/news/f1-qatar-gp-russell-beats-antonelli-to-pole/10878742/",
+                                "https://www.si.com/onsi/f1/news/f1-qualifying-results-for-the-2026-qatar-grand-prix",
+                                "https://www.motorsportweek.com/2026/11/28/f1-2026-qatar-grand-prix-qualifying-results/"],
+                },
+            ],
+        },
+    },
     "LAS VEGAS": {
         2026: {
             "FP1": [
