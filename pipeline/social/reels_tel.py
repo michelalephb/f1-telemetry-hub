@@ -1177,6 +1177,11 @@ def _along(ref_x, ref_y, x, y, frac=None, win: float = 0.08) -> tuple[np.ndarray
     return np.maximum.accumulate(out), L
 
 
+def gap_tag(g: float) -> str:
+    """Gap to the leader on screen without a minus sign (Michel: say who was faster): +0.16, or 0.06 AHEAD."""
+    return f"{abs(g):.2f} AHEAD" if round(g, 2) < 0 else f"+{max(g, 0.0):.2f}"
+
+
 def q_board(p, laps: list[dict], official: list[float], out: Path, hook: list[str], sub: str,
             src: str = "Lap times: official timing. Throttle, brake, speed, mini sectors: OpenF1 telemetry", n_sec: int = 25) -> Path:
     """Top laps of a session on one board (Michel's favourite format, 20 Nov). The gap to the fastest lap draws
@@ -1269,7 +1274,7 @@ def q_board(p, laps: list[dict], official: list[float], out: Path, hook: list[st
         for k, tg in enumerate(tags):
             tg.set_y(ys[k])
             if k:
-                tg.set_text(f"{L_code(Ls, k)} {gaps[k][j - 1]:+.2f}")
+                tg.set_text(f"{L_code(Ls, k)} {gap_tag(gaps[k][j - 1])}")
         for q, (e0, e1) in enumerate(zip(edges[:-1], edges[1:])):
             hi_ = min(j, e1 + 1)
             strokes[q].set_data(rx[e0:hi_], ry[e0:hi_]) if hi_ > e0 + 1 else strokes[q].set_data([], [])

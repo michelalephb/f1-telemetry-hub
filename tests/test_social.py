@@ -819,3 +819,10 @@ def test_lusail_2026_q_extra_matches_si_gaps():
     x = Q_EXTRA[("LUSAIL", 2026)]
     sec = lambda t: int(t.split(":")[0]) * 60 + float(t.split(":")[1])
     assert abs(sec(x["LEC"]) - 81.695 - 1.260) < 1e-6 and abs(sec(x["HAM"]) - 81.695 - 1.413) < 1e-6
+
+
+def test_board_gap_tag_has_no_minus_sign():
+    from pipeline.social.reels_tel import gap_tag
+    assert gap_tag(-0.06) == "0.06 AHEAD" and gap_tag(0.16) == "+0.16"
+    for g in (-0.004, -0.0, 0.0, 0.004, -1.5, 2.0):
+        assert "-" not in gap_tag(g)
