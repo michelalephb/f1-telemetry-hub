@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import re
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -329,6 +330,8 @@ def practice_data_ff1(year: int, event: str, fp: str) -> dict:
     ss.load(laps=True, telemetry=False, weather=False, messages=False)
     L = ss.laps
     L = L[L["LapTime"].notna()].copy()
+    if "Deleted" in L.columns:                               # track limits deletions (FastF1 marks them)
+        L = L[~L["Deleted"].fillna(False).astype(bool)]
     L["t"] = L["LapTime"].dt.total_seconds()
     res = ss.results
     team = {r["Abbreviation"]: str(r["TeamName"]) for _, r in res.iterrows()}
@@ -358,6 +361,22 @@ def practice_data_ff1(year: int, event: str, fp: str) -> dict:
     return {"teams": list(out.values()), "session": fp.upper(), "source": "FastF1"}
 
 
+_DEL_RE = re.compile(r"CAR (\d+)\b.*?\bTIME (\d+):(\d+\.\d+) (DELETED|REINSTATED)")
+
+
+def deleted_laps(rc: list[dict]) -> set[tuple[int, int]]:
+    """(car number, lap time in ms) of laps race control deleted (track limits) and did not reinstate. OpenF1 laps
+    keep deleted laps, so a deleted lap could top a practice table (Qatar 2026 FP3: BOR 1:23.580, official best 1:24.231)."""
+    out: set[tuple[int, int]] = set()
+    for r in sorted(rc or [], key=lambda r: str(r.get("date") or "")):
+        m = _DEL_RE.search(str(r.get("message") or "").upper())
+        if not m:
+            continue
+        key = (int(m.group(1)), round((int(m.group(2)) * 60 + float(m.group(3))) * 1000))
+        (out.add if m.group(4) == "DELETED" else out.discard)(key)
+    return out
+
+
 def practice_data(oc, year: int, ck: int, sess: str) -> dict:
     """Practice per team (Michel, 27 Nov): short runs = each team's best lap (driver, tyre); long runs = each team's
     longest run of 6+ timed laps on one set (pit out and in laps dropped, laps more than 3% over the run's quicker
@@ -370,6 +389,9 @@ def practice_data(oc, year: int, ck: int, sess: str) -> dict:
     codes, cols = _codes(oc, sk)
     laps = oc.frame("laps", session_key=sk)
     laps = laps[laps["lap_duration"].notna()].copy()
+    gone = deleted_laps(oc.get("race_control", session_key=sk))
+    if gone:
+        laps = laps[[(int(n), round(float(t) * 1000)) not in gone for n, t in zip(laps["driver_number"], laps["lap_duration"])]]
     laps["code"] = laps["driver_number"].map(lambda n: codes.get(int(n)))
     st = oc.frame("stints", session_key=sk)
     comp = {}

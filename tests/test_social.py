@@ -769,3 +769,13 @@ def test_fp_long_caption_note_names_its_session():
 def test_practice_source_labels():
     from pipeline.social.reels_tel import SRC_LABEL
     assert SRC_LABEL["FastF1"].startswith("FastF1") and SRC_LABEL["OpenF1"].startswith("OpenF1")
+
+
+def test_deleted_laps_from_race_control():
+    from pipeline.social.reels_tel import deleted_laps
+    rc = [{"date": "2026-11-28T14:50:00", "message": "CAR 5 (BOR) TIME 1:23.580 DELETED - TRACK LIMITS AT TURN 16 LAP 9 17:50:00"},
+          {"date": "2026-11-28T14:52:00", "message": "CAR 1 (NOR) TIME 1:24.001 DELETED - TRACK LIMITS AT TURN 4 LAP 3 17:52:00"},
+          {"date": "2026-11-28T14:58:00", "message": "CAR 1 (NOR) TIME 1:24.001 REINSTATED"},
+          {"date": "2026-11-28T14:59:00", "message": "GREEN LIGHT - PIT EXIT OPEN"}]
+    assert deleted_laps(rc) == {(5, 83580)}
+    assert deleted_laps([]) == set()
