@@ -764,3 +764,8 @@ def test_fp_long_caption_note_names_its_session():
     from pipeline.social.reels_tel import FP_LONG_NOTE, FP_NAMES
     assert set(FP_LONG_NOTE) | {"fp2"} == set(FP_NAMES)
     assert "FP3" in FP_LONG_NOTE["fp3"] and "FP1" not in FP_LONG_NOTE["fp3"]
+
+
+def test_practice_source_labels():
+    from pipeline.social.reels_tel import SRC_LABEL
+    assert SRC_LABEL["FastF1"].startswith("FastF1") and SRC_LABEL["OpenF1"].startswith("OpenF1")
