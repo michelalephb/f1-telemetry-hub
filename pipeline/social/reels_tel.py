@@ -1178,8 +1178,9 @@ def _along(ref_x, ref_y, x, y, frac=None, win: float = 0.08) -> tuple[np.ndarray
 
 
 def gap_tag(g: float) -> str:
-    """Gap to the leader on screen without a minus sign (Michel: say who was faster): +0.16, or 0.06 AHEAD."""
-    return f"{abs(g):.2f} AHEAD" if round(g, 2) < 0 else f"+{abs(g):.2f}"
+    """Gap to the leader on screen without a minus sign (Michel: say who was faster): +0.16 behind, ↑0.06 ahead
+    (the board's axis reads "up = ahead"; "AHEAD" in words ran off the right edge)."""
+    return f"\u2191{abs(g):.2f}" if round(g, 2) < 0 else f"+{abs(g):.2f}"
 
 
 def q_board(p, laps: list[dict], official: list[float], out: Path, hook: list[str], sub: str,
