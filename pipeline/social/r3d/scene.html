@@ -1,0 +1,38 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: InterX; src: url(Inter-ExtraLight.otf); font-weight: 200; }
+  @font-face { font-family: InterX; src: url(Inter-Light.otf); font-weight: 300; }
+  @font-face { font-family: InterX; src: url(Inter-Regular.otf); font-weight: 400; }
+  @font-face { font-family: InterX; src: url(Inter-SemiBold.otf); font-weight: 600; }
+  html, body { margin: 0; width: 1080px; height: 1920px; background: transparent; overflow: hidden; font-family: InterX; }
+  #view { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+  .tag { position: absolute; transform: translate(-50%, -100%); color: #F2F4F7; white-space: nowrap; opacity: 0;
+         text-align: left; padding-bottom: 6px; border-bottom: 1px solid #C9A96E; }
+  .tag .k { font-size: 17px; font-weight: 600; letter-spacing: 0.18em; color: #00E5FF; margin-bottom: 4px; }
+  .tag .r { font-size: 27px; font-weight: 600; line-height: 1.25; }
+  .tag .r span.v { font-weight: 300; margin-left: 10px; }
+  .tag .u { font-size: 14px; font-weight: 600; letter-spacing: 0.18em; color: #00E5FF; margin-left: 4px; }
+  #hud { position: absolute; left: 0; width: 1080px; text-align: center; color: #F2F4F7; }
+  #hud .big { font-size: 120px; font-weight: 200; line-height: 1; }
+  #hud .unit { font-size: 20px; font-weight: 600; letter-spacing: 0.22em; color: #00E5FF; }
+  #hud .row { font-size: 26px; font-weight: 300; margin-top: 8px; }
+  #end { position: absolute; left: 0; width: 1080px; text-align: center; color: #F2F4F7; opacity: 0; }
+  #end .big { font-size: 64px; font-weight: 200; }
+  #end .sm { font-size: 18px; font-weight: 600; letter-spacing: 0.2em; color: #00E5FF; margin-top: 10px; }
+  .bar { display: inline-block; width: 180px; height: 10px; background: #1B2230; margin: 0 10px; vertical-align: middle; }
+  .bar i { display: block; height: 100%; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="view"></div>
+<div id="hud"></div>
+<div id="end"></div>
+<script type="module" src="scene.js"></script>
+</body>
+</html>
