@@ -121,3 +121,16 @@ def test_points_teams_after_qatar_2026():
     assert any("531" in x and "75" in x and "43" in x for x in POINTS_TEAMS_NOTES[(2026, 22)])
     assert "456" in POINTS_TEAMS_SCREEN[(2026, 22)]["verdict"]
     assert "-" not in POINTS_TEAMS_SCREEN[(2026, 22)]["verdict"]
+
+
+def test_settle_start_holds_grid_through_cascade():
+    from pipeline.social.reels_tel import settle_start
+    order = [{"t": 0.0, "code": "RUS", "pos": 1}, {"t": 0.0, "code": "HAD", "pos": 2}, {"t": 0.0, "code": "NOR", "pos": 3},
+             {"t": 9.85, "code": "HAD", "pos": 1}, {"t": 9.85, "code": "RUS", "pos": 2},
+             {"t": 10.9, "code": "RUS", "pos": 3}, {"t": 11.25, "code": "RUS", "pos": 1}, {"t": 11.25, "code": "HAD", "pos": 2},
+             {"t": 12.38, "code": "NOR", "pos": 3}, {"t": 18.15, "code": "NOR", "pos": 2}, {"t": 18.15, "code": "HAD", "pos": 3}]
+    out = settle_start(order)
+    assert not any(o["code"] == "HAD" and o["pos"] == 1 for o in out)       # the cascade never reaches the tower
+    snap = {o["code"]: o["pos"] for o in out if o["t"] == 12.38}
+    assert snap == {"RUS": 1, "HAD": 2, "NOR": 3}
+    assert [o for o in out if o["t"] == 18.15] == order[-2:]
