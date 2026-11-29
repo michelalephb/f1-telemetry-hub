@@ -589,6 +589,19 @@ def season_points(season: int, upto: int) -> list[dict]:
     return out
 
 
+# Caption lines for points_teams when the generic "fight for P2" is wrong (P2 decided, teams level). Checked from
+# the official race and sprint points; one round left after Qatar 2026 (Abu Dhabi, no sprint: 25 + 18 = 43 pts at most).
+POINTS_TEAMS_NOTES = {
+    (2026, 22): ["📈 The 2026 constructors' standings, round by round.",
+                 "🏎️ Ferrari 531 pts: P2 is theirs, 75 pts clear with one round left (43 pts is the most a team can score in Abu Dhabi).",
+                 "🏎️ McLaren 456 pts and Red Bull 456 pts: level for P3 going into the final round."],
+}
+POINTS_TEAMS_SCREEN = {
+    (2026, 22): {"hook": ["The fight for P3", "goes to the last round"],
+                 "verdict": "Ferrari has P2. McLaren, Red Bull: 456 pts each"},
+}
+
+
 def season_points_teams(season: int, upto: int) -> list[dict]:
     from .. import jolpica
     out = []
@@ -926,10 +939,11 @@ def teammates(p, rows: list[dict], after_round: int, out: Path, colors: dict, or
     return r.close()
 
 
-def pointsrace(p, points: list[dict], codes: list[str], colors: dict, out: Path, teams: bool = False) -> Path:
+def pointsrace(p, points: list[dict], codes: list[str], colors: dict, out: Path, teams: bool = False,
+               hook: list[str] | None = None, verdict: str | None = None) -> Path:
     P.set_event(p)
     c = _card(p)
-    _hook(c, ["The fight for P2", "round by round"],
+    _hook(c, hook or ["The fight for P2", "round by round"],
           f"{p.season} {'constructors' if teams else 'drivers'} championship, after round {points[-1]['round']}")
     ax = c.fig.add_axes([0.12, 0.25, 0.70, 0.42])
     ax.set_facecolor("none")
@@ -972,8 +986,8 @@ def pointsrace(p, points: list[dict], codes: list[str], colors: dict, out: Path,
         r.add(c.fig)
     last = {cd: series[cd][-1] for cd in codes}
     order = sorted(codes, key=lambda cd: -last[cd])
-    gap.set_text(f"{short(order[0])} leads {short(order[1])} by {last[order[0]] - last[order[1]]:.0f}, "
-                 f"{short(order[2])} {last[order[1]] - last[order[2]]:.0f} further back")
+    gap.set_text(verdict or f"{short(order[0])} leads {short(order[1])} by {last[order[0]] - last[order[1]]:.0f}, "
+                            f"{short(order[2])} {last[order[1]] - last[order[2]]:.0f} further back")
     r.add(c.fig, int(3.5 * FPS))
     plt.close(c.fig)
     return r.close()
@@ -3453,11 +3467,17 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
         for r in news.standings(p.season)["drivers"]:
             drv_team.setdefault(r["team"], r["code"])
         tcol = {t: cols.get(drv_team.get(t), P.CYAN) for t in names}
-        pointsrace(p, pts, names, tcol, video, teams=True)
+        scr = POINTS_TEAMS_SCREEN.get((p.season, st["after_round"]), {})
+        pointsrace(p, pts, names, tcol, video, teams=True, hook=scr.get("hook"), verdict=scr.get("verdict"))
         a, b = st["teams"][1], st["teams"][2]
-        cap = _cap(p, kind, f"📈 The constructors fight for P2 in {p.season}, round by round.",
-                   f"🏎️ {a['name']} {a['pts']:.0f} pts\n🏎️ {b['name']} {b['pts']:.0f} pts",
-                   f"ℹ️ Official standings after round {st['after_round']}.", "💬 Who keeps second? Tell us below.")
+        lines = POINTS_TEAMS_NOTES.get((p.season, st["after_round"]))
+        if lines:                                 # checked wording when P2 is decided or teams are level
+            cap = _cap(p, kind, *lines, f"ℹ️ Official standings after round {st['after_round']}.",
+                       "💬 Who are you backing this weekend?")
+        else:
+            cap = _cap(p, kind, f"📈 The constructors fight for P2 in {p.season}, round by round.",
+                       f"🏎️ {a['name']} {a['pts']:.0f} pts\n🏎️ {b['name']} {b['pts']:.0f} pts",
+                       f"ℹ️ Official standings after round {st['after_round']}.", "💬 Who keeps second? Tell us below.")
     elif kind == "pedal_wet":
         pol = _poles(p)
         wet = [(y, v) for y, v in sorted(pol.items(), reverse=True)]
