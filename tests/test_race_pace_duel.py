@@ -72,6 +72,11 @@ def test_race_pace_duel_data(monkeypatch):
     assert g[11] == pytest.approx(-19.0)                         # RUS has stopped (20 s), ANT not yet
     assert g[12] == pytest.approx(11.0)                          # ANT's slower stop (30 s)
     assert g[20] == pytest.approx(11.0 + 0.5 * 8)                # ANT 0.5 s a lap slower from lap 13
+    assert a["pits"] == [10] and b["pits"] == [11]
+    # like for like readings: not at the end of a lap on which either car entered the pits
+    laps, gs = rt.pace_duel_gap(D)
+    assert 10 not in laps and 11 not in laps and laps[:3] == [1, 2, 3] and len(laps) == len(gs) == 18
+    assert rt.pace_duel_flips(D) == []                           # RUS ahead before and after the stops
     s = D["shared"]
     assert s["laps"] == [L for L in range(2, 21) if L not in (5, 6, 10, 11, 12)]
     assert s["wins_a"] == 8 and s["wins_b"] == 0                 # laps 13 to 20; the equal laps count for neither
@@ -87,9 +92,19 @@ def test_race_pace_duel_data_needs_both_drivers(monkeypatch):
 
 def test_official_race_gap_from_session_report():
     p = SimpleNamespace(title="LUSAIL", season=2026, round=22)
-    assert rt.official_race_gap(p, "RUS", "ANT") == {"ahead": "ANT", "gap": 31.476}
-    assert rt.official_race_gap(p, "PIA", "RUS") == {"ahead": "RUS", "gap": 1.541}
+    assert rt.official_race_gap(p, "RUS", "ANT") == {"ahead": "ANT", "gap": 31.476, "won": True}
+    assert rt.official_race_gap(p, "PIA", "RUS") == {"ahead": "RUS", "gap": 1.541, "won": False}
 
 
 def test_pace_duel_note_lusail_2026():
     assert "lap 2" in rt.PACE_DUEL_NOTES[("LUSAIL", 2026, frozenset(("ANT", "RUS")))]
+
+
+def test_pace_duel_flips_in_the_pits_and_on_track():
+    # Lusail 2026 shape: RUS ahead to lap 33, stops on laps 34 (RUS) and 35 (ANT), ANT ahead from lap 36
+    D = {"a": {"code": "RUS", "pits": [11, 34]}, "b": {"code": "ANT", "pits": [11, 35]},
+         "gap": {"laps": [32, 33, 34, 35, 36, 37], "s": [0.4, 0.59, -3.685, -30.255, -8.674, -9.28]}}
+    assert rt.pace_duel_gap(D) == ([32, 33, 36, 37], [0.4, 0.59, -8.674, -9.28])
+    assert rt.pace_duel_flips(D) == [{"lap0": 33, "lap": 36, "was": "RUS", "by0": 0.59, "now": "ANT", "by": 8.674, "pits": True}]
+    D2 = {"a": {"code": "RUS", "pits": []}, "b": {"code": "ANT", "pits": []}, "gap": {"laps": [1, 2, 3], "s": [0.5, -0.2, -0.9]}}
+    assert rt.pace_duel_flips(D2) == [{"lap0": 1, "lap": 2, "was": "RUS", "by0": 0.5, "now": "ANT", "by": 0.2, "pits": False}]
