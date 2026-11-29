@@ -1964,6 +1964,8 @@ REPLAY_HOOKS = {                                 # (GP key, season, kind) -> two
     ("LUSAIL", 2024, "replaysprint_19_19"): ["Last lap of the sprint.", "Watch the McLarens."],
     ("LUSAIL", 2023, "replaysprint_19_19"): ["Last lap of the sprint.", "A rookie leads."],
     ("LUSAIL", 2026, "replay_34_36"): ["Lap 34. Russell leads.", "Antonelli is right behind."],
+    # two laps end on the lead change (ANT P1 at the end of lap 35); three laps end with NOR, yet to stop, in front
+    ("LUSAIL", 2026, "replay_34_35"): ["Lap 34. Russell leads.", "Antonelli is right behind."],
     ("LUSAIL", 2026, "replay_1_1"): ["Russell on pole.", "Lights out."],
 }
 REPLAY_LABELS = {                                # (GP key, season, kind) -> codes labelled on the map

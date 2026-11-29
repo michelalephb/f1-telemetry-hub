@@ -113,3 +113,4 @@ def test_stop_summary_finishers_only():
 def test_replay_hook_lusail_2026():
     from pipeline.social.reels_tel import REPLAY_HOOKS
     assert REPLAY_HOOKS[("LUSAIL", 2026, "replay_34_36")] == ["Lap 34. Russell leads.", "Antonelli is right behind."]
+    assert REPLAY_HOOKS[("LUSAIL", 2026, "replay_34_35")] == REPLAY_HOOKS[("LUSAIL", 2026, "replay_34_36")]
