@@ -140,16 +140,10 @@ def race_incidents(rc: list[dict], codes: list[str]) -> list[dict]:
     return out
 
 
-def race_pace_data(oc, year: int, ck: int, teams: list[str]) -> dict:
-    """Clean race laps per team (Michel, 21 Nov): no lap 1, no pit in or out laps, no safety car, VSC or red flag
-    laps, no laps over 107% of the driver's median (traffic, incidents). Per team: lap times by lap, median clean
-    lap, tyre wear (average slope of lap time within each stint, s per lap) and median speed trap."""
-    from .gp_facts import DRIVERS
-    sk = _session(oc, year, ck, "Race")
-    codes, cols = _codes(oc, sk)
+def _clean_race_laps(oc, sk: int, codes: dict, rc: list[dict]) -> pd.DataFrame:
+    """Race laps that show pace: no lap 1, no pit in or out laps, no safety car, VSC or red flag laps, no laps over
+    107% of the driver's median (traffic, incidents). Adds the driver code."""
     laps = oc.frame("laps", session_key=sk)
-    stints = oc.get("stints", session_key=sk)
-    rc = oc.get("race_control", session_key=sk)
     neutral = _neutral_laps(rc)
     pit_in = {(int(r["driver_number"]), int(r["lap_number"])) for r in oc.get("pit", session_key=sk)}
     laps = laps[laps["lap_duration"].notna() & (laps["lap_number"] > 1)].copy()
@@ -157,7 +151,19 @@ def race_pace_data(oc, year: int, ck: int, teams: list[str]) -> dict:
     laps = laps[~laps["is_pit_out_lap"].fillna(False).astype(bool) & ~laps["lap_number"].isin(neutral)]
     laps = laps[[(int(n), int(l)) not in pit_in for n, l in zip(laps["driver_number"], laps["lap_number"])]]
     med = laps.groupby("code")["lap_duration"].transform("median")
-    laps = laps[laps["lap_duration"] <= med * 1.07]
+    return laps[laps["lap_duration"] <= med * 1.07]
+
+
+def race_pace_data(oc, year: int, ck: int, teams: list[str]) -> dict:
+    """Clean race laps per team (Michel, 21 Nov): no lap 1, no pit in or out laps, no safety car, VSC or red flag
+    laps, no laps over 107% of the driver's median (traffic, incidents). Per team: lap times by lap, median clean
+    lap, tyre wear (average slope of lap time within each stint, s per lap) and median speed trap."""
+    from .gp_facts import DRIVERS
+    sk = _session(oc, year, ck, "Race")
+    codes, cols = _codes(oc, sk)
+    stints = oc.get("stints", session_key=sk)
+    rc = oc.get("race_control", session_key=sk)
+    laps = _clean_race_laps(oc, sk, codes, rc)
     out, n_laps = {}, int(oc.frame("laps", session_key=sk)["lap_number"].max())
     for team in teams:
         members = [c for c, v in DRIVERS.items() if v[1] == team]
@@ -179,6 +185,386 @@ def race_pace_data(oc, year: int, ck: int, teams: list[str]) -> dict:
                      "trap": float(g["st_speed"].median()) if "st_speed" in g and g["st_speed"].notna().any() else float("nan"),
                      "drivers": members, "n": int(len(g))}
     return {"teams": out, "laps": n_laps, "events": race_incidents(rc, [d for v in out.values() for d in v["drivers"]])}
+
+
+def pace_duel_shared(a: dict, b: dict) -> dict:
+    """Head to head on the laps both drivers ran clean, so both medians carry the same fuel loads: each driver's
+    median lap on those laps and how many of them each was quicker on."""
+    ta, tb = dict(zip(a["laps"], a["times"])), dict(zip(b["laps"], b["times"]))
+    both = sorted(set(ta) & set(tb))
+    if not both:
+        return {"n": 0, "laps": [], "med_a": float("nan"), "med_b": float("nan"), "wins_a": 0, "wins_b": 0}
+    xa, xb = np.array([ta[l] for l in both]), np.array([tb[l] for l in both])
+    return {"n": len(both), "laps": both, "med_a": float(np.median(xa)), "med_b": float(np.median(xb)),
+            "wins_a": int((xa < xb).sum()), "wins_b": int((xb < xa).sum())}
+
+
+def race_pace_duel_data(oc, year: int, ck: int, a: str, b: str) -> dict:
+    """Two drivers' race pace (Michel, 29 Nov: Russell against Antonelli). Per driver: clean lap times by lap (same
+    filter as race_pace_data), tyre stints and the laps on which the car entered the pits. 'gap': seconds between the
+    two cars at the end of each lap (official line crossings), positive while `a` is ahead. 'shared': pace_duel_shared."""
+    sk = _session(oc, year, ck, "Race")
+    codes, cols = _codes(oc, sk)
+    rc = oc.get("race_control", session_key=sk)
+    clean = _clean_race_laps(oc, sk, codes, rc)
+    laps = oc.frame("laps", session_key=sk)
+    n = race_laps(laps)
+    laps = laps[laps["date_start"].notna() & (laps["lap_number"] <= n)].copy()
+    laps["code"] = laps["driver_number"].map(lambda q: codes.get(int(q)))
+    laps["start"] = pd.to_datetime(laps["date_start"], format="ISO8601", utc=True)
+    laps = laps.sort_values(["driver_number", "lap_number"])
+    nxt = laps.groupby("driver_number")["start"].shift(-1)                 # end of lap L = start of lap L+1 (see race_rows)
+    nxt = nxt.where(laps.groupby("driver_number")["lap_number"].shift(-1) == laps["lap_number"] + 1)
+    laps["end"] = nxt.fillna(laps["start"] + pd.to_timedelta(laps["lap_duration"], unit="s"))
+    ends = laps[laps["end"].notna() & laps["code"].isin([a, b])].pivot_table(index="lap_number", columns="code", values="end", aggfunc="first")
+    if a not in ends or b not in ends:
+        raise ValueError(f"no race laps for {a} or {b}")
+    g = (ends[b] - ends[a]).dt.total_seconds().dropna()
+    stints = {a: [], b: []}
+    for s in sorted(oc.get("stints", session_key=sk), key=lambda s: (s["driver_number"], s["stint_number"])):
+        c_ = codes.get(int(s["driver_number"]))
+        if c_ in stints and s.get("lap_start") is not None:
+            stints[c_].append([str(s.get("compound") or "UNKNOWN").upper(), int(s["lap_start"]),
+                               min(n, int(s["lap_end"] if s.get("lap_end") is not None else n))])
+    pits = {a: set(), b: set()}
+    for r in oc.get("pit", session_key=sk):
+        c_ = codes.get(int(r["driver_number"]))
+        if c_ in pits and r.get("lap_number") is not None:
+            pits[c_].add(int(r["lap_number"]))
+    out = {}
+    for key, c_ in (("a", a), ("b", b)):
+        h = clean[(clean["code"] == c_) & (clean["lap_number"] <= n)].sort_values("lap_number")
+        sec = [[(round(float(r_[f"duration_sector_{k}"]), 3) if f"duration_sector_{k}" in h and pd.notna(r_[f"duration_sector_{k}"]) else None)
+                for k in (1, 2, 3)] for _, r_ in h.iterrows()]
+        out[key] = {"code": c_, "color": cols.get(c_), "laps": h["lap_number"].astype(int).tolist(),
+                    "times": [round(float(v), 3) for v in h["lap_duration"]], "stints": stints[c_], "pits": sorted(pits[c_]),
+                    "sec": sec}
+    return out | {"laps": n, "gap": {"laps": [int(l) for l in g.index], "s": [round(float(v), 3) for v in g.values]},
+                  "shared": pace_duel_shared(out["a"], out["b"])}
+
+
+def pace_chapters(D: dict) -> list[dict]:
+    """The duel split by stint (Michel, 29 Nov: did the gap change after Russell's stop?). Chapter k holds the laps on
+    which both cars ran clean and both were on their k-th set of tyres. Per chapter: laps, compounds, median lap of
+    each, median gap per lap (b minus a, > 0 when a is quicker), laps each was quicker on, median sector gaps."""
+    A, B = D["a"], D["b"]
+
+    def stint_of(d, lap):
+        for k, (_, l0, l1) in enumerate(d["stints"]):
+            if l0 <= lap <= l1:
+                return k
+        return None
+    ia = {l: i for i, l in enumerate(A["laps"])}
+    ib = {l: i for i, l in enumerate(B["laps"])}
+    out = []
+    for k in range(min(len(A["stints"]), len(B["stints"]))):
+        ls = [l for l in A["laps"] if l in ib and stint_of(A, l) == k and stint_of(B, l) == k]
+        if len(ls) < 4:
+            continue
+        ta = np.array([A["times"][ia[l]] for l in ls])
+        tb = np.array([B["times"][ib[l]] for l in ls])
+        d = tb - ta
+        secs = []
+        for j in range(3):
+            v = [B["sec"][ib[l]][j] - A["sec"][ia[l]][j] for l in ls
+                 if A.get("sec") and B.get("sec") and A["sec"][ia[l]][j] is not None and B["sec"][ib[l]][j] is not None]
+            secs.append(round(float(np.median(v)), 3) if v else None)
+        out.append({"stint": k + 1, "laps": ls, "first": ls[0], "last": ls[-1], "comp_a": A["stints"][k][0], "comp_b": B["stints"][k][0],
+                    "med_a": float(np.median(ta)), "med_b": float(np.median(tb)), "gap": float(np.median(d)),
+                    "a_quicker": int((d > 0).sum()), "b_quicker": int((d < 0).sum()), "sec": secs})
+    return out
+
+
+def pace_duel_gap(D: dict) -> tuple[list[int], list[float]]:
+    """Gap readings that compare like with like: the end of a lap on which either car entered the pits is left out
+    (one stop half done: Lusail 2026 lap 35 read ANT +30.3 s between RUS +0.6 s and ANT +8.7 s)."""
+    skip = set(D["a"].get("pits", [])) | set(D["b"].get("pits", []))
+    keep = [(l, g) for l, g in zip(D["gap"]["laps"], D["gap"]["s"]) if l not in skip]
+    return [l for l, _ in keep], [g for _, g in keep]
+
+
+def pace_duel_flips(D: dict) -> list[dict]:
+    """Where the order between the two cars changed: {"lap0", "lap", "was", "by0", "now", "by", "pits"}. 'pits' is
+    true when pit laps lie between the two readings (the order changed during the stops, not on track)."""
+    a, b = D["a"]["code"], D["b"]["code"]
+    laps, gs = pace_duel_gap(D)
+    out = []
+    for (l0, g0), (l1, g1) in zip(zip(laps, gs), zip(laps[1:], gs[1:])):
+        if g0 * g1 < 0:
+            out.append({"lap0": l0, "lap": l1, "was": a if g0 > 0 else b, "by0": abs(g0), "now": a if g1 > 0 else b,
+                        "by": abs(g1), "pits": l1 - l0 > 1})
+    return out
+
+
+def official_race_gap(p, a: str, b: str) -> dict | None:
+    """Official gap between two classified finishers on the lead lap: {"ahead": code, "gap": s, "won": the one
+    ahead won the race}. From the checked
+    session report (SESSION_NEWS), else Jolpica. None when either driver was lapped, retired or is not listed."""
+    from .gp_facts import SESSION_NEWS
+    rows = []
+    for it in SESSION_NEWS.get(p.title, {}).get(p.season, {}).get("R", []):
+        st = it.get("standings") or []
+        if st and "laps" in str(st[0][1]):
+            rows = [(r[0], 0.0 if i == 0 else (float(r[1].lstrip("+")) if re.fullmatch(r"\+\d+(\.\d+)?", str(r[1])) else None))
+                    for i, r in enumerate(st)]
+            break
+    if not {a, b} <= {c for c, _ in rows}:
+        try:
+            from .. import jolpica
+            res = jolpica._get(f"{p.season}/{p.round}/results.json?limit=100")["RaceTable"]["Races"][0]["Results"]
+            rows = [(x["Driver"].get("code"), 0.0 if i == 0 else (float(x["Time"]["time"].lstrip("+").rstrip("s"))
+                                                                  if re.fullmatch(r"\+\d+(\.\d+)?s?", x.get("Time", {}).get("time", "")) else None))
+                    for i, x in enumerate(res)]
+        except Exception as e:
+            log.info("official race gap: no Jolpica result (%s)", type(e).__name__)
+            return None
+    t = dict(rows)
+    if t.get(a) is None or t.get(b) is None:
+        return None
+    return {"ahead": a if t[a] < t[b] else b, "gap": round(abs(t[a] - t[b]), 3), "won": min(t[a], t[b]) == 0.0}
+
+
+def pace_story(p, D: dict, CH: list[dict], out: Path, hook: list[str], sub: str, stop_note: dict | None = None,
+               verdict: list[str] | None = None, per_lap: float = 0.26,
+               src: str = "Official timing. Clean laps both drivers ran on the same tyre stint: no lap 1, pit or safety car laps") -> Path:
+    """Head to head race pace told by stint (Michel, 29 Nov: Antonelli vs Russell, and did the gap change once the team
+    tried to clear Russell's floor?). Top: every clean lap of both cars as dots, drawn lap by lap, 5 lap median lines,
+    a hairline at each stop (stop_note labels one of them). Bottom: one row per stint that lands when that stint ends:
+    'LEVEL' under 0.10 s, else who was quicker and by how much a lap, as a bar; the last row adds the sector split.
+    Ends on the verdict lines. Teammates share a colour: the second turns champagne."""
+    P.set_event(p)
+    A, B, n = D["a"], D["b"], D["laps"]
+    ca = A.get("color") or P.TEXT
+    cb = B.get("color") or P.GOLD
+    if cb.lower() == ca.lower():
+        cb = P.GOLD if ca.lower() != P.GOLD.lower() else P.TEXT
+    c = _card(p)
+    _hook(c, hook, sub, y0=0.83)
+    c.text(0.10, 0.718, A["code"], 18, color=ca, weight=600, ha="left", track=True)
+    c.text(0.20, 0.718, B["code"], 18, color=cb, weight=600, ha="left", track=True)
+    c.text(0.92, 0.718, "LAP TIME, CLEAN LAPS", 12, color=P.MUTED, weight=600, ha="right", track=True)
+    ax = c.fig.add_axes([0.10, 0.47, 0.82, 0.235])
+    allt = np.concatenate([np.array(A["times"], float), np.array(B["times"], float)])
+    lo, hi = np.percentile(allt, 1) - 0.25, np.percentile(allt, 99) + 0.25
+    ax.set_xlim(0.5, n + 0.5), ax.set_ylim(hi, lo)
+    ax.axis("off")
+    for gl in np.arange(np.ceil(lo * 2) / 2, hi, 0.5):
+        ax.axhline(gl, color="#1A2130", lw=1, zorder=0)
+        ax.text(0.0, gl, f"{int(gl // 60)}:{gl % 60:04.1f}", fontsize=11, color=P.MUTED, family=P.FONT, va="center", ha="right")
+    ax.text(n, hi, f"LAP {n}", fontsize=11, color=P.MUTED, family=P.FONT, va="top", ha="right")
+    stops = sorted(set(A.get("pits", [])) | set(B.get("pits", [])))
+    for l in stops:
+        ax.axvline(l + 0.5, color="#2A3446", lw=1.2, zorder=1)
+    if stop_note:
+        ax.text(stop_note["lap"] + 0.9, hi - 0.04 * (hi - lo), stop_note["text"], fontsize=12, color=cb, family=P.FONT,
+                weight=600, va="bottom", ha="left", zorder=6)
+    sa = ax.scatter([], [], s=30, c=ca, edgecolors="none", zorder=4)
+    sb = ax.scatter([], [], s=30, c=cb, edgecolors="none", zorder=3)
+    la, = ax.plot([], [], color=ca, lw=2.2, zorder=5)
+    lb, = ax.plot([], [], color=cb, lw=2.2, zorder=5)
+
+    def roll(d, upto):
+        ls = [l for l in d["laps"] if l <= upto]
+        ts = [t for l, t in zip(d["laps"], d["times"]) if l <= upto]
+        xs, ys = [], []
+        for i in range(len(ls)):
+            w = ts[max(0, i - 2):i + 3] if i + 3 <= len(ts) else ts[max(0, i - 4):]
+            xs.append(ls[i]), ys.append(float(np.median(w)))
+        return xs, ys, ls, ts
+
+    # stint rows
+    y_rows = [0.405, 0.335, 0.265]
+    c.text(0.08, 0.442, "PACE GAP PER LAP, BY STINT", 13, color=P.MUTED, weight=600, ha="left", track=True)
+    gmax = max(0.3, max(abs(h["gap"]) for h in CH))
+    rows = []
+    for k, h in enumerate(CH[:3]):
+        y = y_rows[k]
+        t1 = c.text(0.08, y + 0.012, f"STINT {h['stint']}", 16, color=P.TEXT, weight=600, ha="left", track=True)
+        t2 = c.text(0.08, y - 0.012, f"LAPS {h['first']} TO {h['last']}, {h['comp_a'].lower()}s".upper(), 11, color=P.MUTED,
+                    weight=600, ha="left", track=True)
+        bar = plt.Rectangle((0.36, y - 0.010), 0.0, 0.020, transform=c.fig.transFigure, fc=ca if h["gap"] > 0 else cb)
+        c.fig.add_artist(bar)
+        val = c.text(0.92, y + 0.002, "", 20, color=P.TEXT, weight=300, ha="right")
+        sec = c.text(0.36, y - 0.028, "", 13, color=P.TEXT, weight=600, ha="left", track=True)
+        for t_ in (t1, t2):
+            t_.set_visible(False)
+        rows.append((h, t1, t2, bar, val, sec))
+    vtxt = c.text(0.5, 0.207, "", 22, color=P.GOLD, weight=400)
+    _foot(c, src)
+    r_ = Reel(out)
+    per = max(1, int(per_lap * FPS))
+    shown = set()
+    for lap in range(1, n + 1):
+        for d, sc_, ln_ in ((A, sa, la), (B, sb, lb)):
+            xs, ys, ls, ts = roll(d, lap)
+            sc_.set_offsets(np.column_stack([ls, ts]) if ls else np.empty((0, 2)))
+            ln_.set_data(xs, ys)
+        for k, (h, t1, t2, bar, val, sec) in enumerate(rows):
+            if k not in shown and lap >= h["last"]:
+                shown.add(k)
+                t1.set_visible(True), t2.set_visible(True)
+                w = 0.30 * abs(h["gap"]) / gmax
+                if abs(h["gap"]) < 0.10:
+                    val.set_text("LEVEL"), val.set_color(P.TEXT)
+                    bar.set_width(0.004), bar.set_facecolor(P.MUTED)
+                else:
+                    who = A["code"] if h["gap"] > 0 else B["code"]
+                    val.set_text(f"{who} {abs(h['gap']):.2f} s"), val.set_color(ca if h["gap"] > 0 else cb)
+                    bar.set_width(w)
+                if k == len(rows) - 1 and all(v is not None for v in h["sec"]) and abs(h["gap"]) >= 0.10:
+                    sgn = 1 if h["gap"] > 0 else -1
+                    if all(sgn * v > 0 for v in h["sec"]):
+                        sec.set_text("EVERY SECTOR:  " + "   ".join(f"S{j + 1} {abs(v):.2f}" for j, v in enumerate(h["sec"])))
+        r_.add(c.fig, per)
+    for line in (verdict or []):
+        vtxt.set_text(line)
+        r_.add(c.fig, int(2.6 * FPS))
+    if not verdict:
+        r_.add(c.fig, int(2.5 * FPS))
+    plt.close(c.fig)
+    return r_.close()
+
+
+def race_pace_duel(p, D: dict, out: Path, hook: list[str], sub: str,
+                   src: str = "Lap times, gaps, tyres: official timing. Clean laps: no lap 1, pit, safety car or traffic laps") -> Path:
+    """Two drivers' race pace (Michel, 29 Nov). Two charts draw themselves lap by lap: clean lap times (one dot per
+    lap, 5 lap rolling median as the line) over each driver's tyre strip, then the gap between the two cars on track
+    with a counter that lands on the official gap at the flag (it holds the last real reading, never a value between
+    two laps). Two rows close it: median pace on the laps both ran clean and how many of those laps each was quicker
+    on. Teammates share a colour: the second turns champagne."""
+    P.set_event(p)
+    A, B, n, S_ = D["a"], D["b"], D["laps"], D["shared"]
+    ca = (A.get("color") or P.TEXT)
+    cb = (B.get("color") or P.GOLD)
+    if cb.lower() == ca.lower():
+        cb = P.GOLD if ca.lower() != P.GOLD.lower() else P.TEXT
+    col = {A["code"]: ca, B["code"]: cb}
+    c = _card(p)
+    _hook(c, hook, sub, y0=0.83)
+    # ---- lap times
+    ax = c.fig.add_axes([0.10, 0.552, 0.72, 0.118])
+    allt = np.concatenate([np.array(A["times"], float), np.array(B["times"], float)])
+    lo, hi = np.percentile(allt, 2) - 0.3, np.percentile(allt, 98) + 0.3
+    ax.set_xlim(1, n), ax.set_ylim(hi, lo)                         # faster laps higher up
+    ax.axis("off")
+    step = 1.0 if hi - lo <= 5 else 2.0
+    for gl in np.arange(np.ceil(lo), hi, step):
+        ax.axhline(gl, color="#1A2130", lw=1, zorder=0)
+        ax.text(0.5, gl, f"{int(gl // 60)}:{gl % 60:04.1f}" if gl >= 60 else f"{gl:.1f}", fontsize=11, color=P.MUTED, family=P.FONT, va="center", ha="right")
+    c.text(0.10, 0.682, "LAP TIME, CLEAN LAPS (FASTER = HIGHER)", 12, color=P.MUTED, weight=600, ha="left", track=True)
+    sm = {}
+    for d in (A, B):
+        x, y = np.array(d["laps"]), np.array(d["times"], float)
+        sm[d["code"]] = (x, y, np.array([np.median(y[max(0, i - 2):i + 3]) for i in range(len(y))]))
+    dots = {k: ax.plot([], [], "o", ms=4.5, color=col[k], alpha=0.40, zorder=2)[0] for k in sm}
+    lines = {k: ax.plot([], [], color=col[k], lw=4, solid_capstyle="round", zorder=3)[0] for k in sm}
+    tags = {k: ax.text(0, 0, "", fontsize=15, color=col[k], family=P.FONT, weight=700, va="center") for k in sm}
+    # ---- tyre strips, one per driver, on the same lap axis
+    tx = c.fig.add_axes([0.10, 0.508, 0.72, 0.030])
+    tx.set_xlim(1, n), tx.set_ylim(0, 1)
+    tx.axis("off")
+    strips = []
+    for d, y0 in ((A, 0.58), (B, 0.06)):
+        c.text(0.092, 0.508 + 0.030 * (y0 + 0.18), d["code"], 11, color=col[d["code"]], weight=700, ha="right")
+        for comp, l0, l1 in d["stints"]:
+            x0, x1 = max(1.0, l0 - 0.5), min(float(n), l1 + 0.5)
+            r = plt.Rectangle((x0, y0), 0, 0.36, fc=COMP_COLOR.get(comp, "#5D6573"), ec="none", alpha=0.92)
+            tx.add_patch(r)
+            lab = tx.text((x0 + x1) / 2, y0 + 0.18, comp[:1], fontsize=9, color="#0B0E14", family=P.FONT, weight=700,
+                          ha="center", va="center", alpha=0)
+            strips.append((r, x0, x1, lab))
+    # ---- gap on track
+    gl_, gs = (np.array(v, float) for v in pace_duel_gap(D))
+    gax = c.fig.add_axes([0.10, 0.392, 0.72, 0.085])
+    pad = max(2.0, 0.12 * (gs.max() - gs.min()))
+    g_lo, g_hi = min(gs.min(), 0.0) - pad, max(gs.max(), 0.0) + pad
+    gax.set_xlim(1, n), gax.set_ylim(g_lo, g_hi)                   # up = the first driver ahead
+    gax.axis("off")
+    gstep = 5 if max(abs(g_lo), abs(g_hi)) <= 16 else 10
+    for gv in np.arange(np.ceil(g_lo / gstep) * gstep, g_hi, gstep):
+        gax.axhline(gv, color="#3A4458" if gv == 0 else "#1A2130", lw=1.2 if gv == 0 else 1, zorder=0)
+        gax.text(0.5, gv, f"{abs(gv):.0f} s", fontsize=11, color=P.MUTED, family=P.FONT, va="center", ha="right")
+    gx = np.linspace(gl_[0], gl_[-1], 900)
+    gy = np.interp(gx, gl_, gs)
+    from matplotlib.transforms import Bbox, TransformedBbox
+    garts = []                                                     # drawn whole once, revealed by a growing clip box
+    for sign, cc in ((1, ca), (-1, cb)):
+        part = np.where(gy * sign >= 0, gy, np.nan)
+        garts += [gax.fill_between(gx, 0, part, color=cc, alpha=0.22, lw=0, zorder=1),
+                  gax.plot(gx, part, color=cc, lw=3.5, solid_capstyle="round", zorder=3)[0]]
+
+    def reveal(x1: float):
+        bb = TransformedBbox(Bbox([[0.0, g_lo - 1], [x1, g_hi + 1]]), gax.transData)
+        for art in garts:
+            art.set_clip_box(bb)
+    if gs.max() >= 1.0:                                            # which side of the zero line is whose
+        c.text(0.832, 0.392 + 0.085 - 0.007, f"{A['code']} AHEAD", 10, color=ca, weight=600, ha="left")
+    if gs.min() <= -1.0:
+        c.text(0.832, 0.392 + 0.007, f"{B['code']} AHEAD", 10, color=cb, weight=600, ha="left")
+    glabel = c.text(0.10, 0.489, "GAP ON TRACK, END OF EACH LAP", 12, color=P.MUTED, weight=600, ha="left", track=True)
+    gcount = c.text(0.82, 0.489, "", 17, color=P.TEXT, weight=700, ha="right")
+    # ---- closing rows
+    qa = S_["med_a"] <= S_["med_b"]                                 # is the first driver the quicker one?
+    d_med = abs(S_["med_a"] - S_["med_b"])
+    quick, slow = (A, B) if qa else (B, A)
+    rows = [("RACE PACE", f"median lap on the {S_['n']} laps both ran clean",
+             {quick["code"]: (1.0, _clock(min(S_["med_a"], S_["med_b"]))), slow["code"]: (1 - d_med / 0.5, f"+{d_med:.2f} s")}, quick["code"]),
+            ("LAPS QUICKER", f"head to head on those {S_['n']} laps",
+             {A["code"]: (S_["wins_a"] / max(1, S_["n"]), str(S_["wins_a"])), B["code"]: (S_["wins_b"] / max(1, S_["n"]), str(S_["wins_b"]))},
+             A["code"] if S_["wins_a"] > S_["wins_b"] else B["code"] if S_["wins_b"] > S_["wins_a"] else None)]
+    y, bars = 0.352, []
+    for k_, (title, subt, vals, best) in enumerate(rows):
+        c.text(0.08, y, title, 17, color=P.TEXT, weight=700, ha="left", track=True)
+        c.text(0.08, y - 0.016, subt, 12, color=P.MUTED, weight=400, ha="left")
+        for j, d in enumerate((A, B)):
+            k = d["code"]
+            yy = y - 0.034 - j * 0.018
+            c.text(0.08, yy, k, 13, color=col[k], weight=700, ha="left")
+            frac, val = vals[k]
+            r = plt.Rectangle((0.18, yy - 0.005), 0.0, 0.010, transform=c.fig.transFigure, fc=col[k], alpha=0.9)
+            c.fig.add_artist(r)
+            t_ = c.text(0.92, yy, "", 15, color=P.TEXT if k == best else P.MUTED, weight=700 if k == best else 300, ha="right")
+            bars.append((r, min(1.0, max(0.05, frac)), t_, val, k_))
+        y -= 0.034 + 2 * 0.018 + 0.012
+    _foot(c, src)
+    r_ = Reel(out)
+    n1 = int(9 * FPS)
+    for i in range(n1 + 1):
+        xl = 1 + (n - 1) * i / n1
+        for k, (x, yv, ys) in sm.items():
+            m = x <= xl
+            dots[k].set_data(x[m], yv[m])
+            lines[k].set_data(x[m], ys[m])
+        live = sorted((ys[x <= xl][-1], k) for k, (x, _, ys) in sm.items() if (x <= xl).any())
+        prev = None
+        for yv_, k in live:                    # keep end tags apart, at least 12% of the axis
+            yv_ = yv_ if prev is None else max(yv_, prev + (hi - lo) * 0.12)
+            prev = yv_
+            xe = sm[k][0][sm[k][0] <= xl][-1]
+            tags[k].set_position((xe + n * 0.012, yv_)), tags[k].set_text(k)
+        for rect, x0, x1, lab in strips:
+            rect.set_width(max(0.0, min(x1, xl + 0.5) - x0))
+            lab.set_alpha(1.0 if xl >= (x0 + x1) / 2 + 1 else 0.0)
+        reveal(min(xl, gl_[-1]) if xl >= gl_[0] else 0.0)
+        if xl >= gl_[0]:
+            gn = float(gs[gl_ <= xl + 1e-9][-1])           # the reading at the end of the last lap completed
+            lead = A["code"] if gn >= 0 else B["code"]
+            gcount.set_text(f"{lead} +{abs(gn):.1f} s"), gcount.set_color(col[lead])
+        r_.add(c.fig)
+    off = D.get("official")
+    if off:                                        # the counter lands on the official gap at the flag
+        glabel.set_text(P.tracked("GAP AT THE FLAG, OFFICIAL"))
+        gcount.set_text(f"{off['ahead']} +{off['gap']:.3f} s"), gcount.set_color(col[off["ahead"]])
+    n2 = int(3 * FPS)
+    for i in range(n2 + 1):
+        for rect, frac, t_, val, row in bars:
+            e = _ease((i / n2) * 2 - row * 0.7)
+            rect.set_width(0.52 * frac * e)
+            t_.set_text(val if e >= 1 else "")
+        r_.add(c.fig)
+    r_.add(c.fig, int(3.5 * FPS))
+    plt.close(c.fig)
+    return r_.close()
 
 
 def race_pace(p, D: dict, out: Path, hook: list[str], sub: str,
@@ -1386,6 +1772,20 @@ RACE_PACE_TEAMS = {("LAS VEGAS", 2026): ["Mercedes", "Red Bull", "Ferrari"],
                    # top three teams of the race (PlanetF1 and Sky Sports results, 29 Nov 2026): Mercedes P1 P2,
                    # McLaren P3 P5, Red Bull P4 P8; Ferrari P6 P7
                    ("LUSAIL", 2026): ["Mercedes", "McLaren", "Red Bull"]}
+# context a pace comparison must carry, checked in two outlets (formula1.com and Autosport race reports, 29 Nov 2026)
+# Checked context for the stint by stint duel (Michel, 29 Nov). Sources: formula1.com race report (debris trapped in
+# Russell's floor from lap 2; stop at the end of lap 34 took more than 10 s, the team could not retrieve all of it),
+# The Race (debris from lap two onwards), Sky Sports (Mercedes think it cost him nearly a second a lap; not all of it
+# could be removed). The material is reported differently (polystyrene, ESPN; carbon fibre, The Race): not named.
+PACE_STORY = {("LUSAIL", 2026, frozenset(("RUS", "ANT"))): {
+    "hook": ["Debris in Russell's floor.", "How much did it cost him?"],
+    "stop": {"code": "RUS", "lap": 34, "text": "RUS STOP:\nDEBRIS REMOVAL TRIED"},
+    "facts": ["🔎 From lap 2, debris was trapped in Russell's floor (formula1.com, The Race).",
+              "🛠️ At his second stop, end of lap 34, Mercedes spent more than 10 s trying to pull it out, and could not "
+              "remove all of it (formula1.com, Sky Sports). Mercedes estimate the damage cost him nearly a second a lap (Sky Sports)."],
+    "question": "🤔 How much of that gap was the debris, and how much was Antonelli?"}}
+PACE_DUEL_NOTES = {("LUSAIL", 2026, frozenset(("RUS", "ANT"))):
+                   "🔎 Russell raced with aero damage: debris caught in his floor from lap 2 (formula1.com, Autosport)."}
 STRENGTH_HOOKS = {"strengths_q_ant_rus_lec_ham": ["Ferrari: 346 km/h.", "Still 0.7 s down on the Strip"]}
 STRENGTH_ROWS = {"strengths_q_ant_rus_lec_ham": ("strip", "top", "apex")}
 Q_EXTRA_SESSION = {("LAS VEGAS", 2026): {"LEC": "Q1", "HAM": "Q2"}}   # which part of qualifying Q_EXTRA's laps came from
@@ -3450,6 +3850,90 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
                    "🚀 Median speed trap: " + ", ".join(f"{k} {T[k]['trap']:.0f} km/h" for k in T if T[k]["trap"] == T[k]["trap"]) + ".",
                    *[f"⚠️ Lap {e['lap']}: race control noted {' and '.join(e['who'])} {e['what']}." for e in D.get("events", [])],
                    "📐 Clean laps: no lap 1, pit in or out laps, safety car laps or laps over 107% of the driver's median.",
+                   "💬 Who was your favourite driver today?")
+    elif kind.startswith("pace_story_"):         # head to head race pace by stint, e.g. pace_story_ant_rus (Michel, 29 Nov)
+        try:
+            a_, b_ = (s_.upper() for s_ in kind.split("_")[2:4])
+            D = race_pace_duel_data(oc, p.season, ck, a_, b_)
+        except Exception as e:
+            log.warning("pace_story: data not in: %s", e)
+            return None
+        CH = pace_chapters(D)
+        if len(CH) < 2:
+            return None
+        off = official_race_gap(p, a_, b_)
+        log.info("PACESTORY_JSON " + json.dumps({"D": D, "CH": CH, "official": off}, separators=(",", ":")))
+        st = PACE_STORY.get((p.title, p.season, frozenset((a_, b_))), {})
+        g = [h["gap"] for h in CH]
+        fmt = lambda v: "LEVEL" if abs(v) < 0.10 else f"{abs(v):.2f} s"
+        verdict = [f"Gap per lap: " + "  >  ".join(fmt(v) for v in g)]
+        if len(g) >= 3 and abs(g[-2]) >= 0.10 and g[-1] * g[-2] > 0:
+            ratio = abs(g[-1]) / abs(g[-2])
+            word = "tripled" if 2.8 <= ratio < 3.5 else "doubled" if 1.8 <= ratio < 2.3 else f"grew {ratio:.1f} times" if ratio > 1.2 else None
+            if word and st.get("stop"):
+                verdict.append(f"After {st['stop']['code']}'s stop it {word}.")
+        if off:
+            verdict.append(f"At the flag: {off['ahead']} by {off['gap']:.3f} s")
+        stop_note = st.get("stop")
+        pace_story(p, D, CH, video, st.get("hook") or [f"{a_} vs {b_}.", "Where was the race won?"],
+                   f"{name} {p.season}, {a_} vs {b_}, head to head", stop_note=stop_note, verdict=verdict)
+        cols = {D["a"]["code"]: D["a"]["color"], D["b"]["code"]: D["b"]["color"]}
+        lines = []
+        for h in CH:
+            who = a_ if h["gap"] > 0 else b_
+            q = h["a_quicker"] if h["gap"] > 0 else h["b_quicker"]
+            lines.append(f"Stint {h['stint']} (laps {h['first']} to {h['last']}, {h['comp_a'].lower()}s): " +
+                         ("level, " if abs(h["gap"]) < 0.10 else f"{who} {abs(h['gap']):.2f} s a lap quicker, ") +
+                         f"{who} quicker on {q} of {len(h['laps'])} laps")
+        last = CH[-1]
+        secl = (f"📍 Stint {last['stint']}: " + ", ".join(f"S{j + 1} {abs(v):.2f} s" for j, v in enumerate(last["sec"])) +
+                f" a lap in {a_ if last['gap'] > 0 else b_}'s favour (medians)") if all(v is not None for v in last["sec"]) else None
+        cap = _cap(p, kind, f"⏱️ {drv(a_, cols)} vs {drv(b_, cols)}, head to head race pace in {name} {p.season}, stint by stint.",
+                   "\n".join(lines), secl, *(st.get("facts") or []),
+                   (f"🏁 At the flag: {off['ahead']} ahead by {off['gap']:.3f} s (official classification)." if off else None),
+                   "📐 Median lap gap on the laps both ran clean on the same stint: no lap 1, pit or safety car laps. "
+                   "Running in clean air or behind the other car also moves lap times. Official timing via OpenF1.",
+                   st.get("question"), "💬 Who was your favourite driver today?")
+    elif kind.startswith("race_pace_duel_"):     # two drivers' race pace, e.g. race_pace_duel_rus_ant (Michel, 29 Nov)
+        try:
+            a_, b_ = (s.upper() for s in kind.split("_")[3:5])
+            D = race_pace_duel_data(oc, p.season, ck, a_, b_)
+        except Exception as e:
+            log.warning("race_pace_duel: data not in: %s", e)
+            return None
+        S_ = D["shared"]
+        if S_["n"] < 10 or len(D["gap"]["s"]) < 10:               # too few laps to compare (an early retirement)
+            log.warning("race_pace_duel: %s laps both ran clean, not enough", S_["n"])
+            return None
+        off = official_race_gap(p, a_, b_)
+        g_end, full = D["gap"]["s"][-1], D["gap"]["laps"][-1] == D["laps"]
+        if off and full and (off["ahead"] == a_) == (g_end >= 0) and abs(abs(g_end) - off["gap"]) <= 0.5:
+            D["official"] = off                                   # timing agrees with the classification
+        elif off:
+            log.warning("race_pace_duel: gap at the line %.3f s, official %s +%.3f s: official gap left out", g_end, off["ahead"], off["gap"])
+        log.info("PACEDUEL_JSON " + json.dumps(D, separators=(",", ":")))
+        cols = {D["a"]["code"]: D["a"]["color"], D["b"]["code"]: D["b"]["color"]}
+        ahead, gap = (off["ahead"], off["gap"]) if D.get("official") else (a_ if g_end >= 0 else b_, abs(g_end))
+        behind = b_ if ahead == a_ else a_
+        led = sum(1 for g in D["gap"]["s"] if (g > 0) == (behind == a_) and g != 0)   # laps the one who lost out ended ahead
+        hook = ([f"{behind} ahead for {led} laps.", f"{ahead} wins by {gap:.0f} s." if D["official"].get("won") else f"{ahead} finishes {gap:.0f} s clear."]
+                if D.get("official") and led >= 0.3 * D["laps"] and gap >= 2 else [f"{a_} vs {b_}: race pace.", "Watch the gap open."])
+        flips = pace_duel_flips(D)
+        race_pace_duel(p, D, video, hook, f"{name} {p.season}, {a_} vs {b_}, race pace")
+        quick, slow = (a_, b_) if S_["med_a"] <= S_["med_b"] else (b_, a_)
+        wins = {a_: S_["wins_a"], b_: S_["wins_b"]}
+        tyres = lambda d: ", ".join(s[0].lower() for s in d["stints"]) + f" ({len(d['stints']) - 1} stop{'s' if len(d['stints']) != 2 else ''})"
+        note = PACE_DUEL_NOTES.get((p.title, p.season, frozenset((a_, b_))))
+        cap = _cap(p, kind, f"⏱️ {drv(a_, cols)} vs {drv(b_, cols)}, race pace in {name} {p.season}: on the {S_['n']} laps both ran clean, "
+                            f"{quick} was {abs(S_['med_a'] - S_['med_b']):.2f} s a lap quicker (median) and quicker on {wins[quick]} of them, {slow} on {wins[slow]}.",
+                   (f"🏁 At the flag: {ahead} ahead by {gap:.3f} s (official classification)." if D.get("official") else
+                    f"🏁 Last lap both finished: {ahead} ahead by {gap:.1f} s on track.") if full else None,
+                   [(f"🔧 The order changed in the pits: {f_['was']} {f_['by0']:.1f} s ahead after lap {f_['lap0']}, {f_['now']} {f_['by']:.1f} s ahead after lap {f_['lap']}."
+                     if f_["pits"] else f"🔁 {f_['now']} got ahead on lap {f_['lap']}.") for f_ in flips[:3]],
+                   f"🛞 Tyres: {a_} {tyres(D['a'])}. {b_} {tyres(D['b'])}.",
+                   note,
+                   "📐 Clean laps: no lap 1, pit in or out laps, safety car laps or laps over 107% of the driver's median. "
+                   "Gap on track from official line crossings, not read on a lap a car enters the pits.",
                    "💬 Who was your favourite driver today?")
     elif kind.startswith("ghost_fp3_"):          # fastest FP3 lap vs one rival, official FP3 times (Michel, 20 Nov)
         from .gp_facts import SESSION_NEWS
