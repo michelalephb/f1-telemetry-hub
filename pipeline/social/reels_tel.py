@@ -449,6 +449,8 @@ def overtake_data(oc, year: int, ck: int, rot: float) -> dict:
         pit_laps.setdefault(int(r["driver_number"]), set()).add(int(r["lap_number"]))
     neutral = _neutral_laps(oc.get("race_control", session_key=sk))
     n_laps = race_laps(laps)                    # not the stray lap past the flag (Lusail 2026 showed "LAP 38 OF 58")
+    last = laps.groupby("driver_number")["lap_number"].max().astype(int).to_dict()
+    out_lap = {n: L for n, L in last.items() if L < n_laps - 3}      # retired (classified cars are at most 3 laps down)
     raw, keep = len(ov), []
     evs = sorted(ov, key=lambda r: r["date"])
     for k, r in enumerate(evs):
@@ -463,6 +465,8 @@ def overtake_data(oc, year: int, ck: int, rot: float) -> dict:
         if lap in neutral:
             continue
         if any(lap + d in pit_laps.get(n, set()) for n in (a, b) for d in (-1, 0, 1)):
+            continue
+        if b in out_lap and lap >= out_lap[b] - 1:   # a car stopping, not a pass (Lusail 2026: LIN lap 13, ALO lap 35)
             continue
         rev = any(int(s["overtaking_driver_number"]) == b and int(s["overtaken_driver_number"]) == a
                   and abs((pd.Timestamp(s["date"]) - pd.Timestamp(r["date"])).total_seconds()) < 3 for s in evs[max(0, k - 6):k + 7])
@@ -2325,7 +2329,15 @@ def lap_chart_data(oc, year: int, ck: int) -> dict:
     n = race_laps(laps)
     laps = laps[laps["lap_number"] <= n]
     pos = {}
+    reach = laps.groupby("code")["lap_number"].max().to_dict()       # last lap each car has a timed end for
     for L, g in laps.groupby("lap_number"):
+        # a lap where a car still running has no end time cannot be ranked: leave it blank for everyone and let the
+        # line join the laps either side (Lusail 2026 lap 22: 13 cars without a time put GAS 6th)
+        have = set(g["code"])
+        if any(c_ not in have for c_, m in reach.items() if m > L):
+            for c_ in g["code"]:
+                pos.setdefault(c_, {})
+            continue
         for k, c_ in enumerate(g.sort_values("end")["code"]):
             pos.setdefault(c_, {})[int(L)] = k + 1
     try:
@@ -3089,8 +3101,8 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
         best = sorted(tops, key=lambda c_: -tops[c_])[:3]
         cap = _cap(p, kind, f"🔁 {name} {p.season}: {len(O['passes'])} position swaps on track after lap 1, every one on the map where it happened.",
                    "🏁 Most passes: " + ", ".join(f"{drv(c_, p.colors)} {tops[c_]}" for c_ in best) + ".",
-                   f"📐 Our count from OpenF1 position swaps ({O['raw']} in total): lap 1, pit stop swaps, safety car and VSC laps and "
-                   "instant swap backs removed. Counts differ by method: we count every swap at a timing loop, including passes "
+                   f"📐 Our count from OpenF1 position swaps ({O['raw']} in total): lap 1, pit stop swaps, safety car laps, cars "
+                   "retiring and instant swap backs removed. Counts differ by method: we count every swap at a timing loop, including passes "
                    "that were reversed later in the lap, so our number can differ from published totals.",
                    "💬 Who was your favourite driver today?")
     elif kind in ("overtake_spots", "overtake_spots_q"):   # where you can pass here (Michel, 24 Nov, T1 and T2)

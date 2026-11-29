@@ -43,3 +43,57 @@ def test_lap_chart_end_from_next_lap_start(monkeypatch):
     D = rt.lap_chart_data(OC(), 2026, 1)
     pos = {r["code"]: r["pos"] for r in D["rows"]}
     assert pos["RUS"][2] == 1 and pos["ANT"][2] == 2
+
+
+def test_overtakes_skip_retiring_car(monkeypatch):
+    import pandas as pd
+    from pipeline.social import reels_tel as rt
+
+    t0 = pd.Timestamp("2026-11-29T16:00:00Z")
+    laps = []
+    for num, last in ((1, 20), (2, 20), (4, 20), (3, 12)):
+        for L in range(1, last + 1):
+            laps.append({"driver_number": num, "lap_number": L, "date_start": (t0 + pd.Timedelta(seconds=90 * (L - 1) + num)).isoformat(),
+                         "lap_duration": 90.0})
+    ov = [{"date": (t0 + pd.Timedelta(seconds=90 * 11 + 30)).isoformat(), "overtaking_driver_number": 1, "overtaken_driver_number": 3},
+          {"date": (t0 + pd.Timedelta(seconds=90 * 5 + 30)).isoformat(), "overtaking_driver_number": 1, "overtaken_driver_number": 2}]
+
+    class OC:
+        def frame(self, what, **kw):
+            return pd.DataFrame(laps)
+
+        def get(self, what, **kw):
+            return ov if what == "overtakes" else []
+
+    monkeypatch.setattr(rt, "_session", lambda *a, **k: 1)
+    monkeypatch.setattr(rt, "_codes", lambda oc, sk: ({1: "ANT", 2: "RUS", 3: "LIN"}, {}))
+    O = rt.overtake_data(OC(), 2026, 1, 0.0)
+    assert [(q["who"], q["whom"]) for q in O["passes"]] == [("ANT", "RUS")]
+
+
+def test_lap_chart_blanks_lap_with_missing_times(monkeypatch):
+    import pandas as pd
+    from pipeline.social import reels_tel as rt
+
+    t0 = pd.Timestamp("2026-11-29T16:00:00Z")
+    rows = []
+    for num, off in ((1, 0.0), (2, 1.0), (3, 2.0)):
+        for L in (1, 2, 3, 4):
+            if num in (1, 2) and L == 3:         # laps 3 of the two leaders lost: start and time both missing
+                continue
+            rows.append({"driver_number": num, "lap_number": L, "date_start": (t0 + pd.Timedelta(seconds=off + 90 * (L - 1))).isoformat(),
+                         "lap_duration": None if (num in (1, 2) and L == 2) else 90.0})
+
+    class OC:
+        def frame(self, what, **kw):
+            return pd.DataFrame(rows)
+
+        def get(self, what, **kw):
+            return []
+
+    monkeypatch.setattr(rt, "_session", lambda *a, **k: 1)
+    monkeypatch.setattr(rt, "_codes", lambda oc, sk: ({1: "RUS", 2: "ANT", 3: "GAS"}, {}))
+    D = rt.lap_chart_data(OC(), 2026, 1)
+    pos = {r["code"]: r["pos"] for r in D["rows"]}
+    assert pos["GAS"][2] is None and pos["RUS"][2] is None      # lap 2 cannot be ranked
+    assert pos["RUS"][1] == 1 and pos["GAS"][1] == 3
