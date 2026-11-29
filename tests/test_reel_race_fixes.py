@@ -114,3 +114,10 @@ def test_replay_hook_lusail_2026():
     from pipeline.social.reels_tel import REPLAY_HOOKS
     assert REPLAY_HOOKS[("LUSAIL", 2026, "replay_34_36")] == ["Lap 34. Russell leads.", "Antonelli is right behind."]
     assert REPLAY_HOOKS[("LUSAIL", 2026, "replay_34_35")] == REPLAY_HOOKS[("LUSAIL", 2026, "replay_34_36")]
+
+
+def test_points_teams_after_qatar_2026():
+    from pipeline.social.reels_tel import POINTS_TEAMS_NOTES, POINTS_TEAMS_SCREEN
+    assert any("531" in x and "75" in x and "43" in x for x in POINTS_TEAMS_NOTES[(2026, 22)])
+    assert "456" in POINTS_TEAMS_SCREEN[(2026, 22)]["verdict"]
+    assert "-" not in POINTS_TEAMS_SCREEN[(2026, 22)]["verdict"]
