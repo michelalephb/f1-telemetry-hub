@@ -1,0 +1,45 @@
+"""Lusail 2026 race Reel fixes: VSC messages without a lap number, race pace teams."""
+from pipeline.social.reels_tel import RACE_PACE_TEAMS, _neutral_laps
+
+
+def test_neutral_laps_vsc_without_lap_number():
+    rc = [{"date": "2026-11-29T16:20:00Z", "message": "CAR 12 (ANT) TIME 1:25.0", "lap_number": 11},
+          {"date": "2026-11-29T16:21:00Z", "message": "VIRTUAL SAFETY CAR DEPLOYED", "lap_number": None},
+          {"date": "2026-11-29T16:22:30Z", "message": "VIRTUAL SAFETY CAR ENDING", "lap_number": 12}]
+    assert _neutral_laps(rc) == {11, 12, 13}
+
+
+def test_neutral_laps_safety_car_with_laps():
+    rc = [{"date": "1", "message": "SAFETY CAR DEPLOYED", "lap_number": 7},
+          {"date": "2", "message": "SAFETY CAR IN THIS LAP", "lap_number": 9}]
+    assert _neutral_laps(rc) == {7, 8, 9, 10}
+
+
+def test_race_pace_teams_lusail_2026_top_three():
+    assert RACE_PACE_TEAMS[("LUSAIL", 2026)] == ["Mercedes", "McLaren", "Red Bull"]
+
+
+def test_lap_chart_end_from_next_lap_start(monkeypatch):
+    import pandas as pd
+    from pipeline.social import reels_tel as rt
+
+    # car 1 leads; its lap 2 has no lap_duration (OpenF1 gap), car 2 has every lap time
+    rows = []
+    for num, t0, dur in ((1, 0.0, 90.0), (2, 1.0, 90.0)):
+        for L in (1, 2, 3):
+            rows.append({"driver_number": num, "lap_number": L,
+                         "date_start": (pd.Timestamp("2026-11-29T16:00:00Z") + pd.Timedelta(seconds=t0 + (L - 1) * dur)).isoformat(),
+                         "lap_duration": None if (num == 1 and L == 2) else dur})
+
+    class OC:
+        def frame(self, what, **kw):
+            return pd.DataFrame(rows)
+
+        def get(self, what, **kw):
+            return []
+
+    monkeypatch.setattr(rt, "_session", lambda *a, **k: 1)
+    monkeypatch.setattr(rt, "_codes", lambda oc, sk: ({1: "RUS", 2: "ANT"}, {"RUS": "#00D7B6", "ANT": "#00D7B6"}))
+    D = rt.lap_chart_data(OC(), 2026, 1)
+    pos = {r["code"]: r["pos"] for r in D["rows"]}
+    assert pos["RUS"][2] == 1 and pos["ANT"][2] == 2

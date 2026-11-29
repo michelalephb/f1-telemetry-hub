@@ -106,11 +106,14 @@ def lap_of(oc, year: int, ck: int, session_name: str, rot: float, code: str | No
 
 def _neutral_laps(rc: list[dict]) -> set[int]:
     """Laps under safety car, virtual safety car or red flag, plus the restart lap (race control messages)."""
-    neutral, on = set(), None
+    neutral, on, last = set(), None, None
     for r in sorted(rc, key=lambda r: r["date"]):
         msg, ln = (r.get("message") or "").upper(), r.get("lap_number")
+        if ln is None:                          # some VSC messages carry no lap (Lusail 2026): use the last lap seen
+            ln = last
         if ln is None:
             continue
+        last = ln
         if "SAFETY CAR DEPLOYED" in msg or "RED FLAG" in msg:
             on = int(ln)
         elif on is not None and ("IN THIS LAP" in msg or "ENDING" in msg or "GREEN" in msg or "RESUME" in msg):
@@ -445,7 +448,7 @@ def overtake_data(oc, year: int, ck: int, rot: float) -> dict:
     for r in pits:
         pit_laps.setdefault(int(r["driver_number"]), set()).add(int(r["lap_number"]))
     neutral = _neutral_laps(oc.get("race_control", session_key=sk))
-    n_laps = int(laps["lap_number"].max())
+    n_laps = race_laps(laps)                    # not the stray lap past the flag (Lusail 2026 showed "LAP 38 OF 58")
     raw, keep = len(ov), []
     evs = sorted(ov, key=lambda r: r["date"])
     for k, r in enumerate(evs):
@@ -466,7 +469,11 @@ def overtake_data(oc, year: int, ck: int, rot: float) -> dict:
         if rev:
             continue
         keep.append({"lap": lap, "tfrac": frac, "who": codes.get(a), "whom": codes.get(b)})
-    return {"passes": [q for q in keep if q["who"] and q["whom"]], "raw": raw, "laps": n_laps, "colors": cols,
+    keep = [q for q in keep if q["who"] and q["whom"]]
+    lap1 = sum(1 for q in keep if q["lap"] == 1)
+    # Lap 1 swaps are mostly timing loop noise from the grid getaway: Lusail 2026 logged 142 of them, the pole
+    # sitter "passing" 11 cars while he led the whole lap. Passes count from lap 2 on.
+    return {"passes": [q for q in keep if q["lap"] > 1], "lap1": lap1, "raw": raw, "laps": n_laps, "colors": cols,
             "neutral": sorted(neutral)}
 
 
@@ -1356,7 +1363,10 @@ CORNER_NAMES = {("LAS VEGAS", 5): ["T1", "T5", "T7", "T12", "T14"]}
 
 
 INCIDENTS_ON_REELS = False                     # race control incident markers off (Michel, 21 Nov); standalone later
-RACE_PACE_TEAMS = {("LAS VEGAS", 2026): ["Mercedes", "Red Bull", "Ferrari"]}
+RACE_PACE_TEAMS = {("LAS VEGAS", 2026): ["Mercedes", "Red Bull", "Ferrari"],
+                   # top three teams of the race (PlanetF1 and Sky Sports results, 29 Nov 2026): Mercedes P1 P2,
+                   # McLaren P3 P5, Red Bull P4 P8; Ferrari P6 P7
+                   ("LUSAIL", 2026): ["Mercedes", "McLaren", "Red Bull"]}
 STRENGTH_HOOKS = {"strengths_q_ant_rus_lec_ham": ["Ferrari: 346 km/h.", "Still 0.7 s down on the Strip"]}
 STRENGTH_ROWS = {"strengths_q_ant_rus_lec_ham": ("strip", "top", "apex")}
 Q_EXTRA_SESSION = {("LAS VEGAS", 2026): {"LEC": "Q1", "HAM": "Q2"}}   # which part of qualifying Q_EXTRA's laps came from
@@ -2179,10 +2189,18 @@ def race_rows(oc, year: int, ck: int, top: int = 6) -> dict:
     sk = _session(oc, year, ck, "Race")
     codes, cols = _codes(oc, sk)
     laps = oc.frame("laps", session_key=sk)
-    laps = laps[laps["date_start"].notna() & laps["lap_duration"].notna()].copy()
-    laps["end"] = pd.to_datetime(laps["date_start"], format="ISO8601", utc=True) + pd.to_timedelta(laps["lap_duration"], unit="s")
+    laps = laps[laps["date_start"].notna()].copy()
+    laps["start"] = pd.to_datetime(laps["date_start"], format="ISO8601", utc=True)
+    laps = laps.sort_values(["driver_number", "lap_number"])
+    # End of lap L: the start of the same car's lap L+1, else start plus lap time. OpenF1 leaves lap_duration empty
+    # on some laps (Lusail 2026 lap 22, 13 cars), which threw GAS from 14th to 6th for one lap.
+    nxt = laps.groupby("driver_number")["start"].shift(-1)
+    nxt = nxt.where(laps.groupby("driver_number")["lap_number"].shift(-1) == laps["lap_number"] + 1)
+    laps["end"] = nxt.fillna(laps["start"] + pd.to_timedelta(laps["lap_duration"], unit="s"))
+    laps = laps[laps["end"].notna()]
     laps["code"] = laps["driver_number"].map(lambda n: codes.get(int(n)))
-    n = int(laps["lap_number"].max())
+    n = race_laps(laps)
+    laps = laps[laps["lap_number"] <= n]
     last = laps.sort_values("lap_number").groupby("code").tail(1)
     order = last.sort_values(["lap_number", "end"], ascending=[False, True])["code"].tolist()
     ends = laps.pivot_table(index="lap_number", columns="code", values="end", aggfunc="first")
@@ -2294,10 +2312,18 @@ def lap_chart_data(oc, year: int, ck: int) -> dict:
     sk = _session(oc, year, ck, "Race")
     codes, cols = _codes(oc, sk)
     laps = oc.frame("laps", session_key=sk)
-    laps = laps[laps["date_start"].notna() & laps["lap_duration"].notna()].copy()
-    laps["end"] = pd.to_datetime(laps["date_start"], format="ISO8601", utc=True) + pd.to_timedelta(laps["lap_duration"], unit="s")
+    laps = laps[laps["date_start"].notna()].copy()
+    laps["start"] = pd.to_datetime(laps["date_start"], format="ISO8601", utc=True)
+    laps = laps.sort_values(["driver_number", "lap_number"])
+    # End of lap L: the start of the same car's lap L+1, else start plus lap time. OpenF1 leaves lap_duration empty
+    # on some laps (Lusail 2026 lap 22, 13 cars), which threw GAS from 14th to 6th for one lap.
+    nxt = laps.groupby("driver_number")["start"].shift(-1)
+    nxt = nxt.where(laps.groupby("driver_number")["lap_number"].shift(-1) == laps["lap_number"] + 1)
+    laps["end"] = nxt.fillna(laps["start"] + pd.to_timedelta(laps["lap_duration"], unit="s"))
+    laps = laps[laps["end"].notna()]
     laps["code"] = laps["driver_number"].map(lambda n: codes.get(int(n)))
-    n = int(laps["lap_number"].max())
+    n = race_laps(laps)
+    laps = laps[laps["lap_number"] <= n]
     pos = {}
     for L, g in laps.groupby("lap_number"):
         for k, c_ in enumerate(g.sort_values("end")["code"]):
@@ -3055,18 +3081,17 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
         log.info("PASSES_JSON " + json.dumps({"passes": O["passes"], "raw": O["raw"], "laps": O["laps"], "neutral": O["neutral"],
                                               "ref": {k: ref[k] for k in ("x", "y", "dist", "t", "speed", "code", "lap_s")}},
                                              separators=(",", ":")))
-        overtakes_map(p, ref, O["passes"], O["laps"], video, [f"{len(O['passes'])} position swaps", "on track. Watch them"],
+        overtakes_map(p, ref, O["passes"], O["laps"], video, [f"{len(O['passes'])} position swaps", "after lap 1. Watch them"],
                       f"{name} {p.season}, every position swap on track", O["colors"], cf)
         tops = {}
         for q in O["passes"]:
             tops[q["who"]] = tops.get(q["who"], 0) + 1
         best = sorted(tops, key=lambda c_: -tops[c_])[:3]
-        cap = _cap(p, kind, f"🔁 {name} {p.season}: {len(O['passes'])} position swaps on track, every one on the map where it happened.",
+        cap = _cap(p, kind, f"🔁 {name} {p.season}: {len(O['passes'])} position swaps on track after lap 1, every one on the map where it happened.",
                    "🏁 Most passes: " + ", ".join(f"{drv(c_, p.colors)} {tops[c_]}" for c_ in best) + ".",
-                   f"🚦 {sum(1 for q in O['passes'] if q['lap'] == 1)} of them on lap 1. The hot spot on the map counts racing passes after lap 1.",
-                   f"📐 Our count from OpenF1 position swaps ({O['raw']} in total): pit stop swaps, safety car laps and "
+                   f"📐 Our count from OpenF1 position swaps ({O['raw']} in total): lap 1, pit stop swaps, safety car and VSC laps and "
                    "instant swap backs removed. Counts differ by method: we count every swap at a timing loop, including passes "
-                   "that were reversed later in the lap, so our number is higher than most published totals.",
+                   "that were reversed later in the lap, so our number can differ from published totals.",
                    "💬 Who was your favourite driver today?")
     elif kind in ("overtake_spots", "overtake_spots_q"):   # where you can pass here (Michel, 24 Nov, T1 and T2)
         try:

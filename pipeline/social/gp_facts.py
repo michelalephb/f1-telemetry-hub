@@ -308,6 +308,22 @@ SESSION_NEWS: dict = {
                                 "https://www.motorsportweek.com/2026/11/28/f1-2026-qatar-grand-prix-qualifying-results/"],
                 },
             ],
+            "R": [
+                {
+                    "session": "R", "session_name": "Race", "when": "Sun 29 Nov, Lusail", "color": "#00D7B6",
+                    "title": "Antonelli wins Qatar", "subtitle": "Mercedes one two, Russell 31.476s back",
+                    "standings": [["ANT", "57 laps"], ["RUS", "+31.476"], ["PIA", "+33.017"], ["VER", "+34.254"],
+                                  ["NOR", "+39.131"], ["HAM", "+57.518"], ["LEC", "+58.001"], ["HAD", "+59.323"]],
+                    "notes": ["Antonelli led from Russell's second stop, won by 31.476s",
+                              "Piastri P3, 1.541s behind Russell",
+                              "One VSC, lap 11 or 12 depending on the source"],
+                    "source": "Sources: PlanetF1, Crash.net, Sky Sports, GPblog, 29 Nov 2026",
+                    "sources": ["https://www.planetf1.com/news/f1-results-qatar-grand-prix-2026-lusail",
+                                "https://www.crash.net/f1/results/1111536/1/f1-qatar-grand-prix-full-race-results",
+                                "https://www.skysports.com/f1/news/13617913/qatar-gp-kimi-antonelli-wins-after-george-russell-slowed-by-debris-and-damage-on-mercedes-car-by-polystyrene-block-at-lusail",
+                                "https://www.gpblog.com/en/news/f1-full-results-antonelli-wins-qatar-grand-prix-after-russell-damage"],
+                },
+            ],
         },
     },
     "LAS VEGAS": {
