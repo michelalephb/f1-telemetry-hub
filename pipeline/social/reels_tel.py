@@ -360,6 +360,10 @@ def race_pace_duel(p, D: dict, out: Path, hook: list[str], sub: str,
         bb = TransformedBbox(Bbox([[0.0, g_lo - 1], [x1, g_hi + 1]]), gax.transData)
         for art in garts:
             art.set_clip_box(bb)
+    if gs.max() >= 1.0:                                            # which side of the zero line is whose
+        c.text(0.832, 0.392 + 0.085 - 0.007, f"{A['code']} AHEAD", 10, color=ca, weight=600, ha="left")
+    if gs.min() <= -1.0:
+        c.text(0.832, 0.392 + 0.007, f"{B['code']} AHEAD", 10, color=cb, weight=600, ha="left")
     glabel = c.text(0.10, 0.489, "GAP ON TRACK, END OF EACH LAP", 12, color=P.MUTED, weight=600, ha="left", track=True)
     gcount = c.text(0.82, 0.489, "", 17, color=P.TEXT, weight=700, ha="right")
     # ---- closing rows
