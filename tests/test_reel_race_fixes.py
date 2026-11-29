@@ -108,3 +108,8 @@ def test_stop_summary_finishers_only():
     assert stop_summary(rows, 57) == "All 2 finishers stopped twice"
     rows[1]["stints"] = [["MEDIUM", 1, 20], ["HARD", 21, 57]]
     assert stop_summary(rows, 57) == "1 one stop, 1 two stop"
+
+
+def test_replay_hook_lusail_2026():
+    from pipeline.social.reels_tel import REPLAY_HOOKS
+    assert REPLAY_HOOKS[("LUSAIL", 2026, "replay_34_36")] == ["Lap 34. Russell leads.", "Antonelli is right behind."]
