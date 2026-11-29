@@ -356,22 +356,33 @@ def pace_story(p, D: dict, CH: list[dict], out: Path, hook: list[str], sub: str,
     for l in stops:
         ax.axvline(l + 0.5, color="#2A3446", lw=1.2, zorder=1)
     if stop_note:
+        ax.axvline(stop_note["lap"] + 0.5, color=cb, lw=1.6, ls=(0, (4, 3)), alpha=0.9, zorder=1)
         ax.text(stop_note["lap"] + 0.9, hi - 0.04 * (hi - lo), stop_note["text"], fontsize=12, color=cb, family=P.FONT,
                 weight=600, va="bottom", ha="left", zorder=6)
-    sa = ax.scatter([], [], s=30, c=ca, edgecolors="none", zorder=4)
-    sb = ax.scatter([], [], s=30, c=cb, edgecolors="none", zorder=3)
-    la, = ax.plot([], [], color=ca, lw=2.2, zorder=5)
-    lb, = ax.plot([], [], color=cb, lw=2.2, zorder=5)
+    sa = ax.scatter([], [], s=26, c=ca, edgecolors="none", zorder=4, alpha=0.75)
+    sb = ax.scatter([], [], s=26, c=cb, edgecolors="none", zorder=3, alpha=0.75)
 
-    def roll(d, upto):
-        ls = [l for l in d["laps"] if l <= upto]
-        ts = [t for l, t in zip(d["laps"], d["times"]) if l <= upto]
-        xs, ys = [], []
-        for i in range(len(ls)):
-            w = ts[max(0, i - 2):i + 3] if i + 3 <= len(ts) else ts[max(0, i - 4):]
-            xs.append(ls[i]), ys.append(float(np.median(w)))
-        return xs, ys, ls, ts
-
+    def smooth(d, l0, l1, bw=1.6):
+        """Gaussian kernel smooth of one stint's clean laps on a 0.05 lap grid: the line flows, no steps."""
+        ls = np.array([l for l in d["laps"] if l0 <= l <= l1], float)
+        ts = np.array([t for l, t in zip(d["laps"], d["times"]) if l0 <= l <= l1], float)
+        if len(ls) < 3:
+            return None
+        x = np.arange(ls[0], ls[-1] + 1e-9, 0.05)
+        w = np.exp(-0.5 * ((x[:, None] - ls[None, :]) / bw) ** 2)
+        return x, (w * ts).sum(1) / w.sum(1)
+    # one curve per driver per chapter (stints both shared), so the line breaks at the stops instead of ramping
+    curves = []                                                  # (chapter index, xa, ya, xb, yb, line a, line b)
+    for k, h in enumerate(CH):
+        ga, gb = smooth(A, h["first"], h["last"]), smooth(B, h["first"], h["last"])
+        if ga is None or gb is None:
+            continue
+        la_, = ax.plot([], [], color=ca, lw=3, zorder=5, solid_capstyle="round")
+        lb_, = ax.plot([], [], color=cb, lw=3, zorder=5, solid_capstyle="round")
+        curves.append((k, ga[0], ga[1], gb[0], gb[1], la_, lb_))
+    fills = {}
+    gap_lbl = {}
+    last_k = len(CH) - 1
     # stint rows
     y_rows = [0.405, 0.335, 0.265]
     c.text(0.08, 0.442, "PACE GAP PER LAP, BY STINT", 13, color=P.MUTED, weight=600, ha="left", track=True)
@@ -392,30 +403,71 @@ def pace_story(p, D: dict, CH: list[dict], out: Path, hook: list[str], sub: str,
     vtxt = c.text(0.5, 0.207, "", 22, color=P.GOLD, weight=400)
     _foot(c, src)
     r_ = Reel(out)
-    per = max(1, int(per_lap * FPS))
-    shown = set()
-    for lap in range(1, n + 1):
-        for d, sc_, ln_ in ((A, sa, la), (B, sb, lb)):
-            xs, ys, ls, ts = roll(d, lap)
-            sc_.set_offsets(np.column_stack([ls, ts]) if ls else np.empty((0, 2)))
-            ln_.set_data(xs, ys)
+    fpl = max(2, int(per_lap * FPS))                             # frames per lap: the lines grow every frame
+    shown, bar_anim = set(), {}
+    total = (n - 1) * fpl
+    for f_ in range(total + 1):
+        xf = 1 + f_ / fpl                                        # race position in laps, fractional
+        for d, sc_ in ((A, sa), (B, sb)):
+            pts = [(l, t) for l, t in zip(d["laps"], d["times"]) if l <= xf]
+            sc_.set_offsets(np.array(pts) if pts else np.empty((0, 2)))
+        for k, xa, ya, xb, yb, la_, lb_ in curves:
+            ma, mb = xa <= xf, xb <= xf
+            la_.set_data(xa[ma], ya[ma]), lb_.set_data(xb[mb], yb[mb])
+            # shaded gap between the two lines, brighter in the last chapter (after the labelled stop)
+            x0, x1 = max(xa[0], xb[0]), min(xa[-1], xb[-1], xf)
+            if x1 > x0:
+                xx = np.linspace(x0, x1, max(2, int((x1 - x0) * 20)))
+                y_a, y_b = np.interp(xx, xa, ya), np.interp(xx, xb, yb)
+                if k in fills:
+                    fills[k].remove()
+                hot = (k == last_k and stop_note is not None)
+                fills[k] = ax.fill_between(xx, y_a, y_b, color=ca if np.median(y_b - y_a) > 0 else cb,
+                                           alpha=0.30 if hot else 0.12, lw=0, zorder=2)
         for k, (h, t1, t2, bar, val, sec) in enumerate(rows):
-            if k not in shown and lap >= h["last"]:
+            if k not in shown and xf >= h["last"]:
                 shown.add(k)
                 t1.set_visible(True), t2.set_visible(True)
-                w = 0.30 * abs(h["gap"]) / gmax
+                bar_anim[k] = 0
                 if abs(h["gap"]) < 0.10:
                     val.set_text("LEVEL"), val.set_color(P.TEXT)
-                    bar.set_width(0.004), bar.set_facecolor(P.MUTED)
+                    bar.set_facecolor(P.MUTED)
                 else:
                     who = A["code"] if h["gap"] > 0 else B["code"]
                     val.set_text(f"{who} {abs(h['gap']):.2f} s"), val.set_color(ca if h["gap"] > 0 else cb)
-                    bar.set_width(w)
                 if k == len(rows) - 1 and all(v is not None for v in h["sec"]) and abs(h["gap"]) >= 0.10:
                     sgn = 1 if h["gap"] > 0 else -1
                     if all(sgn * v > 0 for v in h["sec"]):
                         sec.set_text("EVERY SECTOR:  " + "   ".join(f"S{j + 1} {abs(v):.2f}" for j, v in enumerate(h["sec"])))
-        r_.add(c.fig, per)
+                # gap label on the chart, between the two lines, mid chapter
+                cv = [c_ for c_ in curves if c_[0] == k]
+                if cv and abs(h["gap"]) >= 0.10:
+                    _, xa, ya, xb, yb, _, _ = cv[0]
+                    xm = 0.5 * (max(xa[0], xb[0]) + min(xa[-1], xb[-1]))
+                    ym = 0.5 * (np.interp(xm, xa, ya) + np.interp(xm, xb, yb))
+                    hot = (k == last_k and stop_note is not None)
+                    gap_lbl[k] = ax.text(xm, ym, f"{abs(h['gap']):.2f} s a lap", fontsize=15 if hot else 12,
+                                         color=P.TEXT, family=P.FONT, weight=600 if hot else 400,
+                                         ha="center", va="center", zorder=7)
+        for k, fr_ in list(bar_anim.items()):                    # bars ease in over 0.5 s
+            h, bar = rows[k][0], rows[k][3]
+            u = min(1.0, (fr_ + 1) / (0.5 * FPS))
+            e = u * u * (3 - 2 * u)
+            bar.set_width(max(0.004, 0.30 * abs(h["gap"]) / gmax * e) if abs(h["gap"]) >= 0.10 else 0.004)
+            bar_anim[k] = fr_ + 1
+            if u >= 1:
+                del bar_anim[k]
+        r_.add(c.fig)
+    for _ in range(int(0.8 * FPS)):                              # let the last bar finish easing in
+        for k, fr_ in list(bar_anim.items()):
+            h, bar = rows[k][0], rows[k][3]
+            u = min(1.0, (fr_ + 1) / (0.5 * FPS))
+            e = u * u * (3 - 2 * u)
+            bar.set_width(max(0.004, 0.30 * abs(h["gap"]) / gmax * e) if abs(h["gap"]) >= 0.10 else 0.004)
+            bar_anim[k] = fr_ + 1
+            if u >= 1:
+                del bar_anim[k]
+        r_.add(c.fig)
     for line in (verdict or []):
         vtxt.set_text(line)
         r_.add(c.fig, int(2.6 * FPS))
@@ -3866,12 +3918,13 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
         st = PACE_STORY.get((p.title, p.season, frozenset((a_, b_))), {})
         g = [h["gap"] for h in CH]
         fmt = lambda v: "LEVEL" if abs(v) < 0.10 else f"{abs(v):.2f} s"
-        verdict = [f"Gap per lap: " + "  >  ".join(fmt(v) for v in g)]
+        verdict = [f"Gap per lap: " + "  →  ".join(fmt(v) for v in g)]
         if len(g) >= 3 and abs(g[-2]) >= 0.10 and g[-1] * g[-2] > 0:
             ratio = abs(g[-1]) / abs(g[-2])
             word = "tripled" if 2.8 <= ratio < 3.5 else "doubled" if 1.8 <= ratio < 2.3 else f"grew {ratio:.1f} times" if ratio > 1.2 else None
             if word and st.get("stop"):
-                verdict.append(f"After {st['stop']['code']}'s stop it {word}.")
+                verdict.insert(0, f"After the debris stop, the gap {word}." if "DEBRIS" in st["stop"]["text"].upper()
+                               else f"After {st['stop']['code']}'s stop, the gap {word}.")
         if off:
             verdict.append(f"At the flag: {off['ahead']} by {off['gap']:.3f} s")
         stop_note = st.get("stop")
