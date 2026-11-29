@@ -2329,7 +2329,15 @@ def lap_chart_data(oc, year: int, ck: int) -> dict:
     n = race_laps(laps)
     laps = laps[laps["lap_number"] <= n]
     pos = {}
+    reach = laps.groupby("code")["lap_number"].max().to_dict()       # last lap each car has a timed end for
     for L, g in laps.groupby("lap_number"):
+        # a lap where a car still running has no end time cannot be ranked: leave it blank for everyone and let the
+        # line join the laps either side (Lusail 2026 lap 22: 13 cars without a time put GAS 6th)
+        have = set(g["code"])
+        if any(c_ not in have for c_, m in reach.items() if m > L):
+            for c_ in g["code"]:
+                pos.setdefault(c_, {})
+            continue
         for k, c_ in enumerate(g.sort_values("end")["code"]):
             pos.setdefault(c_, {})[int(L)] = k + 1
     try:
