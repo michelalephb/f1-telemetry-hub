@@ -2408,6 +2408,28 @@ def race_laps(laps: pd.DataFrame) -> int:
     return int(full.index.max()) if len(full) else int(laps["lap_number"].max())
 
 
+def settle_start(order: list[dict], quiet: float = 3.0) -> list[dict]:
+    """Timing positions just after the start come as a cascade while the cars cross the first timing lines (Lusail
+    2026: HAD shown P1 and RUS dropping to 13th within 1 s, pole sitter RUS led throughout). Keep the grid order until
+    the feed first goes quiet for `quiet` seconds, then show the state reached at that point in one step."""
+    ev = sorted(order, key=lambda o: o["t"])
+    later = [o for o in ev if o["t"] > 0]
+    if not later:
+        return ev
+    end = later[-1]["t"]
+    for a, b in zip(later, later[1:]):
+        if b["t"] - a["t"] >= quiet:
+            end = a["t"]
+            break
+    state = {}
+    for o in ev:
+        if o["t"] <= end:
+            state[o["code"]] = o["pos"]
+    grid = [o for o in ev if o["t"] <= 0]
+    snap = [{"t": end, "code": c, "pos": p_} for c, p_ in state.items()]
+    return grid + snap + [o for o in ev if o["t"] > end]
+
+
 def replay_data(oc, year: int, ck: int, lap_from: int, lap_to: int, rot: float, session: str = "Race", dt: float = 0.33) -> dict:
     """Every car between two laps (Michel, 23 Nov: race replays with cars and timers). Window: from the start of
     lap_from (lap 1: the moment the polesitter's car moves off the grid, from its own speed trace) to the end of
@@ -2461,6 +2483,8 @@ def replay_data(oc, year: int, ck: int, lap_from: int, lap_to: int, rot: float, 
         tr = (r["ts"] - t0).total_seconds()
         if tr <= T:
             order.append({"t": round(max(tr, 0.0), 2), "code": codes.get(int(r["driver_number"])), "pos": int(r["position"])})
+    if lap_from == 1:
+        order = settle_start(order)
     pits = []
     for r in oc.get("pit", session_key=sk):
         tr = (pd.Timestamp(r["date"]) - t0).total_seconds()
