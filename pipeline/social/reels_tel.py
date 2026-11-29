@@ -21,6 +21,7 @@ import json
 import logging
 import math
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -1962,6 +1963,8 @@ REPLAY_HOOKS = {                                 # (GP key, season, kind) -> two
     ("LUSAIL", 2023, "replay_57_57"): ["The last lap.", "Every lap led."],
     ("LUSAIL", 2024, "replaysprint_19_19"): ["Last lap of the sprint.", "Watch the McLarens."],
     ("LUSAIL", 2023, "replaysprint_19_19"): ["Last lap of the sprint.", "A rookie leads."],
+    ("LUSAIL", 2026, "replay_34_36"): ["Lap 34. Russell leads.", "Antonelli is right behind."],
+    ("LUSAIL", 2026, "replay_1_1"): ["Russell on pole.", "Lights out."],
 }
 REPLAY_LABELS = {                                # (GP key, season, kind) -> codes labelled on the map
     ("LUSAIL", 2024, "replay_1_1"): ["RUS", "VER", "NOR"],
@@ -3270,7 +3273,10 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
                    ", every car on the map, with the timing tower.",
                    REPLAY_NOTES.get((p.title, p.season, kind), ""),
                    "📐 Positions: OpenF1 location and timing data, shown faster than real time.",
-                   "💬 Who are you backing this weekend?")              # one plain fan question (Michel, 20 Nov)
+                   # one plain fan question (Michel, 20 Nov): a replay of this season's race just run is session
+                   # content, a replay of an earlier edition is race week prep
+                   "💬 Who was your favourite driver today?" if p.season >= datetime.now(timezone.utc).year
+                   else "💬 Who are you backing this weekend?")
     elif kind.startswith("story_spec_"):         # narrated story Reel written by Agent Binotto from checked sources
         from . import story_reel
         spec = json.loads((Path(__file__).parent / "stories" / f"{kind[len('story_spec_'):]}.json").read_text())
