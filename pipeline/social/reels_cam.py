@@ -206,7 +206,9 @@ def lap_chart(p, D: dict, out: Path, sub: str, window: int = 12, per_lap: float 
                 xs.append(xl), ys.append(ys[-1] + (ps[nx_] - ys[-1]) * fr)
             lines[r["code"]].set_data(xs, ys)
             head[r["code"]].set_data([xs[-1]], [ys[-1]])
-            live.append((ys[-1] if xs[-1] >= xl - 1e-6 or xs[-1] == n else 99 + ys[-1], r["code"]))
+            on = xs[-1] >= xl - 1e-6 or xs[-1] == n
+            # cars still running first, then by laps completed (lapped finishers before retirements), then position
+            live.append(((0, 0, ys[-1]) if on else (1, -xs[-1], ys[-1]), r["code"]))
         for k, (_, code) in enumerate(sorted(live)):
             tags[code].set_y(y_ax(k + 1))
         for L, d_ in dots:
