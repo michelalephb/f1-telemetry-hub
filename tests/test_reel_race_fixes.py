@@ -97,3 +97,14 @@ def test_lap_chart_blanks_lap_with_missing_times(monkeypatch):
     pos = {r["code"]: r["pos"] for r in D["rows"]}
     assert pos["GAS"][2] is None and pos["RUS"][2] is None      # lap 2 cannot be ranked
     assert pos["RUS"][1] == 1 and pos["GAS"][1] == 3
+
+
+def test_stop_summary_finishers_only():
+    from pipeline.social.reels_tel import stop_summary
+    rows = [{"stints": [["MEDIUM", 1, 11], ["HARD", 12, 35], ["HARD", 36, 57]]},
+            {"stints": [["MEDIUM", 1, 11], ["HARD", 12, 31], ["HARD", 32, 54]]},     # 3 laps down: a finisher
+            {"stints": [["MEDIUM", 1, 18], ["MEDIUM", 19, 34]]},                    # retired
+            {"stints": [["MEDIUM", 1, 12]]}]                                         # retired
+    assert stop_summary(rows, 57) == "All 2 finishers stopped twice"
+    rows[1]["stints"] = [["MEDIUM", 1, 20], ["HARD", 21, 57]]
+    assert stop_summary(rows, 57) == "1 one stop, 1 two stop"

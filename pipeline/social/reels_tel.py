@@ -1578,6 +1578,21 @@ def race_trace(p, rows: list[dict], laps: int, out: Path, hook: list[str], sub: 
     return r_.close()
 
 
+def stop_summary(rows: list[dict], laps: int) -> str:
+    """Pit stops of the finishers only (cars at most 3 laps down): a retired car's stops say nothing about strategy
+    (Lusail 2026: "1 one stop, 20 two stop" counted ALO, who retired, and all 19 finishers stopped twice)."""
+    fin = [len(r["stints"]) - 1 for r in rows if r["stints"] and r["stints"][-1][2] >= laps - 3]
+    if not fin:
+        return ""
+    word = {0: "no stop", 1: "one stop", 2: "two stop", 3: "three stop"}
+    groups = sorted(set(fin))
+    if len(groups) == 1:
+        k = groups[0]
+        how = {0: "did not stop", 1: "stopped once", 2: "stopped twice"}.get(k, f"stopped {k} times")
+        return f"All {len(fin)} finishers {how}"
+    return ", ".join(f"{fin.count(k)} {word.get(k, f'{k} stop')}" for k in groups)
+
+
 def tyre_stints(p, rows: list[dict], laps: int, out: Path, hook: list[str], sub: str,
                 src: str = "Stints and compounds: official timing", mark: str | None = None) -> Path:
     """Every driver's race as one bar that grows lap by lap in the colour of the tyre on the car; pit stops are the
@@ -1611,7 +1626,6 @@ def tyre_stints(p, rows: list[dict], laps: int, out: Path, hook: list[str], sub:
         c.fig.add_artist(plt.Rectangle((xl - 0.07, y_bot - 0.034), 0.022, 0.010, transform=c.fig.transFigure, fc=COMPOUND_COLOR[cp]))
         c.text(xl - 0.042, y_bot - 0.029, cp, 12, color=P.TEXT, weight=600, ha="left", track=True)
     lap_t = c.text(0.5, 0.245, "", 44, weight=200)
-    stops = [len(r["stints"]) - 1 for r in rows]
     _foot(c, src)
     r_ = Reel(out)
     n = int(11 * FPS)
@@ -1623,8 +1637,7 @@ def tyre_stints(p, rows: list[dict], laps: int, out: Path, hook: list[str], sub:
                 rect.set_width((x1 - x0) * done / laps)
         lap_t.set_text(f"LAP {max(1, int(x))}")
         r_.add(c.fig)
-    one, two = stops.count(1), sum(1 for s in stops if s >= 2)
-    lap_t.set_text(f"{one} one stop, {two} two stop")
+    lap_t.set_text(stop_summary(rows, laps))
     lap_t.set_color(P.GOLD)
     r_.add(c.fig, int(3.5 * FPS))
     plt.close(c.fig)
@@ -3201,11 +3214,9 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
                            f"{r['code']} {RR['final'][r['code']]}" for r in RR["trace"]) + ".",
                        "🛞 Dots are pit stops, from official timing.", "💬 Who was your favourite driver today?")
         else:
-            stops = [len(r["stints"]) - 1 for r in RR["tyre"]]
             tyre_stints(p, RR["tyre"], RR["n"], video, ["Every strategy", "in one picture"], f"{name} {p.season}, every driver's tyres")
             cap = _cap(p, kind, f"🛞 {name} {p.season}: every driver's tyres, lap by lap, in finishing order.",
-                       f"⏱️ {sum(1 for s in stops if s == 1)} one stoppers, {sum(1 for s in stops if s == 2)} two stoppers, "
-                       f"{sum(1 for s in stops if s >= 3)} on three or more.", "💬 Who was your favourite driver today?")
+                       f"⏱️ {stop_summary(RR['tyre'], int(RR['n']))}.", "💬 Who was your favourite driver today?")
     elif kind.startswith("ghost_years_"):        # fastest laps of every year here, cars and timers (Michel, 23 Nov)
         from . import reels_cam
         sess = {"q": "Qualifying", "r": "Race", "sq": "Sprint Qualifying", "s": "Sprint"}[kind.split("_")[2]]
