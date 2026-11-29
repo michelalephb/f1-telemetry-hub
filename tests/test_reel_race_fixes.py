@@ -134,3 +134,13 @@ def test_settle_start_holds_grid_through_cascade():
     snap = {o["code"]: o["pos"] for o in out if o["t"] == 12.38}
     assert snap == {"RUS": 1, "HAD": 2, "NOR": 3}
     assert [o for o in out if o["t"] == 18.15] == order[-2:]
+
+
+def test_q_official_falls_back_when_jolpica_has_no_times(monkeypatch):
+    import types
+    from pipeline.social import live
+    from pipeline.social import reels_tel as rt
+    monkeypatch.setattr(live, "_q_results", lambda p: [{"code": "RUS", "pos": 1, "team": "Mercedes", "q1": None, "q2": None, "q3": None}])
+    out = rt._q_official(types.SimpleNamespace(title="LUSAIL", season=2026))
+    assert out[0]["code"] == "RUS" and out[0]["q3"] == "1:21.695"
+    assert out[4]["code"] == "HAD" and out[4]["q3"] == "1:22.291"

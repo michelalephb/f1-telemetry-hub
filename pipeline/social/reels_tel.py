@@ -3102,8 +3102,10 @@ def _q_official(p) -> list[dict]:
     in SESSION_NEWS (times checked in two outlets by the report task). Same shape as live._q_results."""
     from .live import _q_results
     res = _q_results(p)
-    if res:
+    if res and any(r.get("q1") or r.get("q2") or r.get("q3") for r in res):
         return res
+    if res:                                       # Jolpica has the order but no times yet (Lusail 2026, a day on)
+        log.info("Jolpica qualifying has no times yet: using the session report")
     from .gp_facts import SESSION_NEWS
     try:
         rows = SESSION_NEWS[p.title][p.season]["Q"][0]["standings"]
