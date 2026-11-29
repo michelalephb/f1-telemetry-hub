@@ -101,6 +101,7 @@ const at = (arr, fi) => { const i = Math.floor(fi), f = fi - i; return arr[Math.
 const val = (arr, fi) => { const i = Math.floor(fi), f = fi - i; return lerp(arr[Math.min(i, N - 1)], arr[Math.min(i + 1, N - 1)], f); };
 
 function project(v) {
+  camera.updateMatrixWorld();
   const p = v.clone().project(camera);
   return { x: (p.x * 0.5 + 0.5) * W, y: TOP + (-p.y * 0.5 + 0.5) * H, vis: p.z < 1 };
 }
@@ -142,7 +143,7 @@ const F0 = cfg.intro || 30;      // hook hold
 const F1 = F - (cfg.outro || 90);   // lap ends
 const lapU = (f) => Math.min(1, Math.max(0, (f - F0) / (F1 - F0)));
 const D0 = cfg.drivers || [0];
-const ref = S.drivers[D0[0]];
+const ref = S.drivers ? S.drivers[D0[0]] : null;
 let frame;
 
 if (cfg.mode === "landscape") {
@@ -323,6 +324,182 @@ if (cfg.mode === "duel") {
     const lead = fa >= fb ? a : b;
     hud.innerHTML = f < F0 || f >= F1 ? "" : `<div class="big" style="color:${S.drivers[lead].color}">${Math.round(gm)}<span class="unit"> M</span></div>` +
       `<div class="row">${S.drivers[lead].code} AHEAD ON THE ROAD</div>`;
+    endText(f);
+  };
+}
+
+// ================================================================ race modes
+const TEAMMATE = {};
+function carColors(cars) {                         // teammates share a colour: the second car (by code) goes champagne
+  const seen = {}, out = {};
+  for (const c of Object.keys(cars).sort()) {
+    const k = (cars[c].color || "#C9A96E").toLowerCase();
+    out[c] = seen[k] ? "#C9A96E" : k; seen[k] = 1;
+  }
+  return out;
+}
+function towerAt(t) {
+  const cur = {};
+  for (const o of S.order) { if (o.t > t) break; cur[o.code] = o.pos; }
+  return Object.entries(cur).sort((a, b) => a[1] - b[1]);
+}
+
+if (cfg.mode === "replay") {
+  // every car on a 3D track, the camera hangs over the car it follows, a P1 to P5 tower and the lap
+  ribbon(16, () => BASE);
+  const cols = carColors(S.cars);
+  if (cfg.colors) Object.assign(cols, cfg.colors);
+  const dots = {};
+  for (const c of Object.keys(S.cars)) dots[c] = dot(cols[c], cfg.dotR || 9);
+  const tagEl = {};
+  for (const c of cfg.label || []) {
+    const el = document.createElement("div"); el.className = "tag"; el.style.borderBottom = "none";
+    el.innerHTML = `<div class="r" style="color:${cols[c]}">${c}</div>`; document.body.appendChild(el); tagEl[c] = el;
+  }
+  const pitEl = {};
+  const T = S.t, dt = T[1] - T[0];
+  const posAt = (c, t) => {
+    const k = Math.min(T.length - 2, Math.max(0, Math.floor(t / dt))), f = t / dt - k;
+    const X = S.cars[c].x, Y = S.cars[c].y;
+    if (X[k] == null || X[k + 1] == null) return null;
+    return new THREE.Vector3(lerp(X[k], X[k + 1], f) * U, 0, -lerp(Y[k], Y[k + 1], f) * U);
+  };
+  const t0 = cfg.t0 || 0, t1 = cfg.t1 || T[T.length - 1];
+  hud.style.top = HUDY + "px";
+  let camT = null;
+  frame = (f) => {
+    const u = lapU(f);
+    const t = t0 + u * (t1 - t0);
+    for (const c of Object.keys(dots)) {
+      const p = posAt(c, t);
+      dots[c].visible = !!p;
+      if (p) dots[c].position.copy(p).setY(1.2);
+      if (tagEl[c]) {
+        const q = p ? project(p.clone().setY(4)) : null;
+        tagEl[c].style.opacity = q && q.vis && f >= F0 && f < F1 ? 1 : 0;
+        if (q) { tagEl[c].style.left = q.x + "px"; tagEl[c].style.top = (q.y - 14) + "px"; }
+      }
+    }
+    const fp = posAt(cfg.follow, t) || camT || CEN;
+    camT = camT ? camT.clone().lerp(fp, 0.12) : fp.clone();
+    const az = (cfg.az0 || -1.2) + u * (cfg.turn || 0.6);
+    const k = ease((f - (F0 - 20)) / 30) * (1 - ease((f - F1) / 40));
+    const dist = lerp(fitDist(1.05), cfg.camD || 160, k), elev = lerp(1.1, cfg.elev || 0.75, k);
+    orbitCam(az, elev, dist, CEN.clone().lerp(camT, k));
+    const tw = towerAt(t).slice(0, 5);
+    const lapNo = S.laps.filter((l) => l.t <= t).map((l) => l.lap).pop() || S.lap_from;
+    const pit = S.pits.filter((q) => t >= q.t && t <= q.t + q.dur).map((q) => q.code);
+    hud.innerHTML = f < F0 || f >= F1 ? "" :
+      `<div class="row"><span class="unit">LAP</span> ${lapNo} / ${S.n_laps}</div>` +
+      tw.map(([c, pp]) => `<div class="row" style="margin-top:4px"><span class="unit" style="color:#8A93A3">P${pp}</span> ` +
+        `<span style="color:${cols[c]};font-weight:600">${c}</span>${pit.includes(c) ? ' <span class="unit" style="color:#C9A96E">PIT</span>' : ""}</div>`).join("");
+    endText(f);
+  };
+}
+
+if (cfg.mode === "passes") {
+  // every pass after lap 1 rises as a block of light where it happened, stacked, in the overtaker's colour
+  ribbon(16, () => BASE);
+  const DRV = cfg.colors || {};
+  const bins = {};
+  const blocks = S.passes.map((q) => {
+    const i = Math.min(N - 1, Math.round(q.frac * N));
+    const b = Math.round(i / 25);
+    bins[b] = (bins[b] || 0) + 1;
+    const lvl = bins[b] - 1;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.6, 2.6), new THREE.MeshBasicMaterial({ color: DRV[q.who] || "#C9A96E", transparent: true, opacity: 0.95 }));
+    const p = P[b * 25 % N];
+    m.position.set(p.x, 0.9 + lvl * 2.0, p.z);
+    m.scale.set(1, 0.0001, 1);
+    scene.add(m);
+    return { m, at: q.lap - 1 + q.tfrac };
+  });
+  hud.style.top = HUDY + "px";
+  frame = (f) => {
+    const lapNow = 1 + lapU(f) * (S.laps - 1);
+    let n = 0;
+    for (const b of blocks) {
+      const g = ease((lapNow - b.at) / 1.2);
+      b.m.scale.y = Math.max(0.0001, g);
+      if (lapNow >= b.at) n++;
+    }
+    orbitCam((cfg.az0 || -1.3) + (f / F) * (cfg.turn || 1.3 * Math.PI), cfg.elev || 0.62, fitDist(cfg.zoom || 1.0));
+    hud.innerHTML = f < F0 || f >= F1 ? "" : `<div class="big">${n}</div><div class="row"><span class="unit">PASSES ON TRACK AFTER LAP 1</span></div>` +
+      `<div class="row"><span class="unit">LAP</span> ${Math.min(S.laps, Math.floor(lapNow))} / ${S.laps}</div>`;
+    endText(f);
+  };
+}
+
+if (cfg.mode === "trace") {
+  // the race trace as a 3D landscape: one lane per driver, laps run away from the camera, falling = losing time
+  const tr = S.trace.slice(0, cfg.top || 6), n = S.n;
+  const LX = cfg.lapX || 2.4, LZ = cfg.laneZ || 7, GY = cfg.gapY || 0.55;
+  const ox = -n * LX / 2, oz = -(tr.length - 1) * LZ / 2;
+  const cols = {}; { const seen = {}; for (const r of tr) { const k = r.color.toLowerCase(); cols[r.code] = seen[k] ? "#C9A96E" : k; seen[k] = 1; } }
+  const lines = tr.map((r, j) => {
+    const pts = r.gaps.map((gp, i) => new THREE.Vector3(ox + i * LX, -gp * GY, oz + j * LZ));
+    const base = pts.map((p) => p.clone().setY(0));
+    fatLine(base, "#2A3242", 1.5);
+    const l = fatLine(pts, cols[r.code], 4);
+    return { l, pts, r };
+  });
+  const tags = tr.map((r) => { const el = document.createElement("div"); el.className = "tag"; el.style.borderBottom = "none"; el.style.transform = "translate(8px,-50%)";
+    el.innerHTML = `<div class="r" style="color:${cols[r.code]}">${r.code}<span class="v"></span></div>`; document.body.appendChild(el); return el; });
+  const fin = cfg.final || {};
+  frame = (f) => {
+    const u = lapU(f), m = Math.max(1, u * (n - 1));
+    const k = Math.floor(m);
+    for (const L of lines) L.l.geometry.instanceCount = Math.max(0, k);
+    const head = new THREE.Vector3(ox + m * LX, 0, 0);
+    const kk = 1 - ease((f - F1) / 40);
+    const near = new THREE.Vector3(head.x - 40, 22, 55), over = new THREE.Vector3(14, 75, 150);
+    camera.position.copy(over.clone().lerp(near, kk * ease((f - F0 + 20) / 30)));
+    camera.lookAt(new THREE.Vector3(14, -10, 0).lerp(head.clone().setY(-8), kk * ease((f - F0 + 20) / 30)));
+    lines.forEach((L, j) => {
+      const mm = Math.min(m, n - 1), i0 = Math.floor(mm), i1 = Math.min(i0 + 1, n - 1); const p = L.pts[i0].clone().lerp(L.pts[i1], mm - i0); const q = project(p);
+      tags[j].style.left = q.x + "px"; tags[j].style.top = q.y + "px";
+      tags[j].style.opacity = f >= F0 && q.vis ? 1 : 0;
+      tags[j].querySelector(".v").textContent = f >= F1 ? (fin[L.r.code] || "") : "";
+    });
+    hud.style.top = HUDY + "px";
+    hud.innerHTML = f < F0 || f >= F1 ? "" : `<div class="row"><span class="unit">LAP</span> ${Math.round(m) + 1} / ${n}</div>`;
+    endText(f);
+  };
+}
+
+if (cfg.mode === "stints") {
+  // every strategy as a skyline: one lane per driver in finishing order, each stint a bar in the compound colour
+  const CC = { SOFT: "#FF3333", MEDIUM: "#FFF200", HARD: "#FFFFFF", INTERMEDIATE: "#39B54A", WET: "#00AEEF" };
+  const rows = S.tyre, n = S.n, LX = 1.6, LZ = 3.2;
+  const ox = -n * LX / 2, oz = -(rows.length - 1) * LZ / 2;
+  const bars = [];
+  rows.forEach((r, j) => r.stints.forEach(([cp, a, b]) => {
+    const len = (b - a + 1) * LX - 0.5;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(len, 1.4, 2.2), new THREE.MeshBasicMaterial({ color: CC[cp] || "#8A93A3", transparent: true, opacity: 0.92 }));
+    m.position.set(ox + (a - 1) * LX + len / 2, 0.7, oz + j * LZ);
+    m.scale.x = 0.0001;
+    scene.add(m);
+    bars.push({ m, a, b, len, x0: ox + (a - 1) * LX });
+  }));
+  const tags = rows.map((r, j) => { const el = document.createElement("div"); el.className = "tag"; el.style.borderBottom = "none"; el.style.transform = "translate(-100%,-50%)";
+    el.innerHTML = `<div class="r" style="color:${r.color};font-size:20px">${r.code}</div>`; document.body.appendChild(el); return { el, p: new THREE.Vector3(ox - 1.5, 0.7, oz + j * LZ) }; });
+  frame = (f) => {
+    const lapNow = 1 + lapU(f) * n;
+    for (const B of bars) {
+      const done = Math.min(B.b - B.a + 1, Math.max(0, lapNow - B.a));
+      const w = done * LX / (B.len + 0.5);
+      B.m.scale.x = Math.max(0.0001, Math.min(1, w));
+      B.m.visible = done > 0;
+      B.m.position.x = B.x0 + (B.len * B.m.scale.x) / 2;
+    }
+    const k = ease((f - (F0 - 20)) / 30) * (1 - ease((f - F1) / 40));
+    const u2 = lapU(f);
+    const kk = 1 - ease((f - F1) / 40);
+    const tgt = new THREE.Vector3(lerp(ox + 20, 0, 1 - kk) + kk * (lapNow * LX * 0.5), 0, 0);
+    orbitCam(lerp(1.15, 1.45, u2) * kk + (Math.PI / 2) * (1 - kk), lerp(0.42, 1.2, 1 - kk), lerp(70, 120, 1 - kk), tgt);
+    for (const t of tags) { const q = project(t.p); t.el.style.left = q.x + "px"; t.el.style.top = q.y + "px"; t.el.style.opacity = q.vis && q.y > TOP && q.y < TOP + H ? 1 : 0; }
+    hud.style.top = HUDY + "px";
+    hud.innerHTML = f < F0 || f >= F1 ? "" : `<div class="row"><span class="unit">LAP</span> ${Math.min(n, Math.floor(lapNow))} / ${n}</div>`;
     endText(f);
   };
 }
