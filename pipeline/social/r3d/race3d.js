@@ -98,7 +98,7 @@ function placeTags() {
     const p = t.anchor.clone().project(camera);
     const x = (p.x * 0.5 + 0.5) * W, y = TOP + (-p.y * 0.5 + 0.5) * H;
     const ok = p.z < 1 && x > 90 && x < W - 90 && y > TOP + 70 && y < TOP + H + 10;
-    t.el.style.left = x + "px"; t.el.style.top = y + "px"; t.el.style.opacity = ok ? t.on : 0;
+    t.el.style.left = (cfg.clampTags ? Math.min(Math.max(x, 260), W - 260) : x) + "px"; t.el.style.top = y + "px"; t.el.style.opacity = ok ? t.on : 0;
   }
 }
 
@@ -462,6 +462,118 @@ if (cfg.mode === "dissect") {
         C.map((c) => `<div class="sm" style="font-size:28px;margin-top:8px">T${c.n} <b style="color:${c.late.color};font-weight:600">${c.late.code}</b> latest · ` +
           `<b style="color:${c.quick.color};font-weight:600">${c.quick.code}</b> ${c.d_t.toFixed(2)}<span class="u" style="font-size:15px">S</span> quicker</div>`).join("") +
         `<div class="k" style="margin-top:14px">CORNER TIME: 250 M BEFORE TO 150 M AFTER THE APEX</div>`;
+    } else hud.style.opacity = 0;
+    placeTags();
+  };
+}
+
+// ================================================================ 7. corner dissection v04: the same three drivers in two corners
+// Michel, 30 Nov 2026 on v03: three drivers, the same in both corners, the traces fill the track, the camera close.
+if (cfg.mode === "dissect3") {
+  const C = S.corners, DR = S.drivers, SEG = cfg.seg || 380, ARR = cfg.arr || 60;
+  const L3 = TW / 3, HW = L3 * 0.47;                                // three lanes across the full tarmac
+  const off = (j) => -TW / 2 + L3 * (j + 0.5);
+  const darker = (hex, k) => "#" + new THREE.Color(hex).multiplyScalar(k).getHexString();
+  function grower(i0, i1, o, color, y) {
+    const r = ribbon(i0, i1, o - HW, o + HW, color, y, 1); r.visible = false;
+    return { r, i0, i1, set(front) { const u = (front - i0) / (i1 - i0); r.visible = u > 0;
+      r.geometry.setDrawRange(0, Math.max(0, Math.min(r.userData.n, Math.floor(u * r.userData.n))) * 6); } };
+  }
+  const segs = C.map((c) => {
+    const I = c.i, exitI = I + idxM(100), endI = I + idxM(135), startI = I - idxM(330);
+    const lo = Math.min(...c.rows.map((r) => r.apex)) - 12, hi = Math.max(...c.rows.map((r) => r.exit));
+    const hV = (v) => 1.4 + (v - lo) * 3.4 / (hi - lo);
+    const lanes = c.rows.map((r, j) => {
+      const o = off(j), bI = I - idxM(r.brake);
+      const parts = [grower(startI, bI, o, r.color, 0.07), grower(bI, I, o, darker(r.color, 0.13), 0.07), grower(I, endI, o, r.color, 0.07)];
+      const board = pillar(r.color, L3 * 0.92, 0.3); const bp = at(P, bI).addScaledVector(at(NR, bI).normalize(), o); board.position.copy(bp);
+      const h = at(P, bI + 2).sub(at(P, bI - 2)); board.rotation.y = Math.atan2(h.x, h.z);
+      const ap = pillar(r.color, L3 * 0.8); ap.position.copy(at(P, I).addScaledVector(at(NR, I).normalize(), o));
+      const ep = pillar(r.color, L3 * 0.8); ep.position.copy(at(P, exitI).addScaledVector(at(NR, exitI).normalize(), o));
+      return { r, o, bI, parts, board, bp, ap, ep, latest: r.code === c.late };
+    });
+    const L = lanes.find((q) => q.latest);
+    const tB = tag(`<div class="t"><span style="color:${L.r.color};font-weight:600">${L.r.code}</span> ${Math.round(L.r.brake)}<span class="u">M</span></div><div class="k">LATEST ON THE BRAKES</div>`,
+      L.bp.clone().setY(3.4), "big");
+    const tA = tag(`<div class="k">APEX SPEED</div>`, at(P, I).setY(hV(Math.max(...c.rows.map((r) => r.apex))) + 1.2));
+    const tE = tag(`<div class="k">EXIT, 100 M AFTER THE APEX</div>`, at(P, exitI).setY(hV(hi) + 1.2));
+    // camera: three quarter view from behind the braking zone, on the outside of the corner
+    const hIn = at(PH, I - idxM(110)).sub(at(PH, I - idxM(260))).setY(0).normalize();
+    const hOut = at(PH, I + idxM(120)).sub(at(PH, I + idxM(20))).setY(0).normalize();
+    const turn = Math.sign(hIn.x * hOut.z - hIn.z * hOut.x) || 1;
+    const az0 = Math.atan2(-hIn.z, -hIn.x) - turn * (cfg.side ?? 0.55);
+    return { c, I, exitI, endI, startI, hV, lanes, tB, tA, tE, az0, turn };
+  });
+  const cornerCam = (s, lf) => {
+    const u = ease((lf - ARR + 20) / 260);
+    const look = at(P, s.I + idxM(lerp(-240, 40, u))).setY(1.0);
+    const az = s.az0 + s.turn * lerp(-0.12, 0.42, ease((lf - ARR + 30) / (SEG - ARR + 30)));
+    const d = lerp(cfg.d0 ?? 31, cfg.d1 ?? 27, u), el = cfg.el ?? 0.8;
+    return { pos: new THREE.Vector3(look.x + d * Math.cos(el) * Math.cos(az), d * Math.sin(el), look.z + d * Math.cos(el) * Math.sin(az)), look };
+  };
+  const arriveCam = (k, lf) => {
+    const s = segs[k], from = k === 0 ? s.I - idxM(780) : segs[k - 1].I + idxM(90), to = s.I - idxM(360);
+    return drone(lerp(from, to, ease(lf / (ARR + 10))), { back: 15, height: 9, lead: 14, lookY: 1 });
+  };
+  const camAt = (k, lf) => {
+    const kk = ease((lf - ARR + 28) / 40);
+    if (kk <= 0) return arriveCam(k, lf);
+    const a = arriveCam(k, Math.min(lf, ARR + 10)), b = cornerCam(segs[k], lf);
+    return { pos: a.pos.clone().lerp(b.pos, kk), look: a.look.clone().lerp(b.look, kk) };
+  };
+  const cell = (v, unit, on, best, dec = 0) => `<td class="${on && best ? "best" : ""}" style="opacity:${on ? 1 : 0.12}">${on ? v.toFixed(dec) : "···"}<span class="u" style="font-size:14px">${unit}</span></td>`;
+  frame = (f) => {
+    const g = f - F0, k = Math.max(0, Math.min(C.length - 1, Math.floor(g / SEG))), lf = g - k * SEG;
+    const inTour = f >= F0 && f < F1;
+    let front = -1e9;
+    segs.forEach((s, j) => {
+      const fr = j < k || f >= F1 ? 1e9 : j > k ? -1e9 : f < F0 ? -1e9 : s.startI + ease((lf - ARR + 6) / 200) * (s.endI - s.startI + 2);
+      if (j === k) front = fr;
+      s.lanes.forEach((q) => {
+        q.parts.forEach((p) => p.set(fr));
+        q.board.userData.setH(ease((fr - q.bI) / idxM(18)) * (q.latest ? 2.6 : 1.2));
+        q.ap.userData.setH(ease((fr - s.I) / idxM(26)) * s.hV(q.r.apex));
+        q.ep.userData.setH(ease((fr - s.exitI) / idxM(22)) * s.hV(q.r.exit));
+      });
+      const now = j === k && inTour, L = s.lanes.find((q) => q.latest);
+      s.tB.on = now && fr > L.bI + idxM(8) && fr < s.I - idxM(10) ? 1 : 0;
+      s.tA.on = now && fr > s.I + idxM(30) && fr < s.exitI + idxM(12) ? 1 : 0;
+      s.tE.on = now && fr > s.exitI + idxM(30) && lf < SEG - 10 ? 1 : 0;
+    });
+    // camera
+    if (f < F0) setCam(arriveCam(0, 0));
+    else if (inTour) setCam(camAt(k, lf));
+    else { const a = camAt(C.length - 1, SEG), s = segs[C.length - 1];
+      const up = { pos: a.pos.clone().add(new THREE.Vector3(0, 6, 0)).lerp(at(P, s.I).setY(a.pos.y + 6), 0.12), look: a.look.clone() };
+      setCam(a, up, ease((f - F1) / 80)); }
+    // HUD
+    if (inTour && lf >= 10) {
+      const s = segs[k], c = s.c;
+      const shown = (q, key) => key === "entry" ? lf > ARR - 10 : key === "brake" ? front > q.bI : key === "apex" ? front > s.I + idxM(30)
+        : key === "exit" ? front > s.exitI + idxM(30) : lf > SEG - 105;
+      // best at the precision shown on screen, so two equal numbers on screen are both marked
+      const R0 = (v) => Math.round(v), R2 = (v) => Math.round(v * 100);
+      const best = { brake: Math.min(...c.rows.map((r) => R0(r.brake))), apex: Math.max(...c.rows.map((r) => R0(r.apex))),
+                     exit: Math.max(...c.rows.map((r) => R0(r.exit))), t: Math.min(...c.rows.map((r) => R2(r.t))) };
+      const rowsH = s.lanes.map((q) => { const r = q.r;
+        return `<tr><td class="c" style="color:${r.color}">${r.code}</td>${cell(r.entry, "KM/H", shown(q, "entry"), false)}` +
+          `${cell(r.brake, "M", shown(q, "brake"), R0(r.brake) === best.brake)}${cell(r.apex, "KM/H", shown(q, "apex"), R0(r.apex) === best.apex)}` +
+          `${cell(r.exit, "KM/H", shown(q, "exit"), R0(r.exit) === best.exit)}${cell(r.t, "S", shown(q, "t"), R2(r.t) === best.t, 2)}</tr>`; }).join("");
+      const lateR = c.rows.find((r) => r.code === c.late), quickR = c.rows.find((r) => r.code === c.quick);
+      const vk = ease((lf - (SEG - 88)) / 18);
+      hud.style.opacity = (k === 0 ? ease((lf - 10) / 20) : 1) * (1 - ease((f - F1 + 12) / 12));
+      hud.innerHTML = `<div class="k">TURN ${c.n} · BRAKE POINT, APEX AND EXIT</div>` +
+        `<table class="t" style="margin-top:8px"><tr><th></th><th class="k">TOP SPEED</th><th class="k">BRAKES</th><th class="k">APEX</th><th class="k">EXIT</th><th class="k">CORNER</th></tr>${rowsH}</table>` +
+        `<div class="sm" style="opacity:${vk};font-size:29px;margin-top:12px"><b style="color:${lateR.color};font-weight:600">${c.late}</b> brakes latest. ` +
+        `<b style="color:${quickR.color};font-weight:600">${c.quick}</b> is quickest through, ${c.d_t.toFixed(2)}<span class="u" style="font-size:15px">S</span> ahead</div>`;
+    } else if (f >= F1 + 10) {
+      hud.style.opacity = ease((f - F1 - 10) / 25);
+      const late = C[0].late, col = C[0].rows.find((r) => r.code === late).color, same = C.every((c) => c.late === late && c.slow === late);
+      hud.innerHTML = (same ? `<div class="mid" style="font-size:42px"><b style="color:${col};font-weight:300">${late}</b> brakes latest in both corners</div>` +
+          `<div class="mid" style="font-size:42px">and is slowest through both</div>` : `<div class="mid" style="font-size:42px">Latest on the brakes,<br>not quickest through</div>`) +
+        C.map((c) => { const q = c.rows.find((r) => r.code === c.quick);
+          return `<div class="sm" style="font-size:28px;margin-top:8px">Turn ${c.n}: <b style="color:${q.color};font-weight:600">${c.quick}</b> quickest, ${c.d_t.toFixed(2)}<span class="u" style="font-size:15px">S</span> ahead of ${c.late}</div>`; }).join("") +
+        `<div class="k" style="margin-top:12px">CORNER TIME: 250 M BEFORE TO 150 M AFTER THE APEX</div>`;
     } else hud.style.opacity = 0;
     placeTags();
   };
