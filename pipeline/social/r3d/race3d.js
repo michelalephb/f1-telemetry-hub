@@ -230,7 +230,7 @@ if (cfg.mode === "sectors") {
   const HW = 7;
   const mids = SE.map((s, k) => at(P, (B[k] + B[k + 1]) / 2).setY(HW + 1.5));
   const tg = SE.map((s, k) => tag(`<div class="k">SECTOR ${k + 1}</div><div class="t"><span style="color:${s[0].color};font-weight:600">${s[0].code}</span> ${(s[0].ms / 1000).toFixed(3)}<span class="u">S</span></div>` +
-    s.slice(1).map((r) => `<div class="s" style="color:${MUTED};font-weight:300"><span style="color:${r.color};font-weight:600">${r.code}</span> ${(r.ms / 1000).toFixed(3)} s</div>`).join(""), mids[k], "big"));
+    `<div class="sec">` + s.slice(1).map((r) => `<div class="s" style="color:${MUTED};font-weight:300"><span style="color:${r.color};font-weight:600">${r.code}</span> ${(r.ms / 1000).toFixed(3)} s</div>`).join("") + `</div>`, mids[k], "big"));
   const d = dot(TEXT, 0.8);
   const T = S.ref_t, lapS = T[N - 1];
   const idxAt = (t) => { let lo = 0, hi = N - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (T[m] <= t) lo = m; else hi = m; } return lo + (t - T[lo]) / Math.max(1e-6, T[hi] - T[lo]); };
@@ -246,8 +246,9 @@ if (cfg.mode === "sectors") {
       if (fi >= B[k + 1] - 4 || (k === 2 && u >= 1)) { sum += s[0].ms; shown++; }
     });
     if (u >= 1) SE.forEach((s, k) => { walls[k].m.scale.y = HW; walls[k].top.scale.y = HW; tg[k].on = 1; });
+    for (const t of tg) t.el.querySelector(".sec").style.display = f >= F1 ? "none" : "";   // overview: the winner only, nothing over the walls
     setCam(overview(f, { el: 0.9 }), drone(fi, { back: 44, height: 30, lead: 14 }), flightK(f));
-    const parts = SE.map((s, k) => `<span style="color:${k < shown ? s[0].color : "#2A3242"};font-weight:${k < shown ? 400 : 300}">${k < shown ? (s[0].ms / 1000).toFixed(3) : "··.···"}</span>`).join(`<span style="color:${MUTED}"> + </span>`);
+    const parts = SE.map((s, k) => `<span style="color:${k < shown ? s[0].color : "#2A3242"};font-weight:${k < shown ? 400 : 300}">${k < shown ? (s[0].ms / 1000).toFixed(3) : "··.···"}<span class="u" style="font-size:15px;${k < shown ? "" : "opacity:0"}">S</span></span>`).join(`<span style="color:${MUTED}"> + </span>`);
     const fin = ease((f - F1 - 15) / 25);
     hud.style.opacity = f < F0 - 10 ? 0 : 1;
     hud.innerHTML = `<div class="k">THE IDEAL RACE LAP, BEST SECTOR OF ANYONE</div><div class="mid" style="margin-top:6px">${parts}</div>` +
