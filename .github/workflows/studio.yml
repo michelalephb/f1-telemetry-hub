@@ -51,6 +51,7 @@ jobs:
       - name: Prep (corners, classes, brake points, sectors)
         run: |
           case "$JOB" in *[!A-Za-z0-9_]*|"") echo "job name: letters, digits and underscores only"; exit 1;; esac
+          mkdir -p studio/out
           python studio/prep.py "studio/jobs/$JOB" "studio/out/$JOB" | tee "studio/out/$JOB.summary.txt"
       - name: Render
         run: |
