@@ -1,0 +1,43 @@
+{
+  "client": "Northgate Kart League",
+  "event": "Round 6, Final",
+  "track": "Harbour Loop",
+  "accent": "#00E5FF",
+  "source": "Sample: a fictional league and laps from a model, not real timing",
+  "templates": [
+    "brakes",
+    "classes",
+    "duel",
+    "sectors"
+  ],
+  "duel": [
+    "KOS",
+    "LIN"
+  ],
+  "drivers": [
+    {
+      "code": "RIV",
+      "name": "Rivera",
+      "color": "#FF4D5A",
+      "file": "laps/riv.csv"
+    },
+    {
+      "code": "KOS",
+      "name": "Kostas",
+      "color": "#FF9F1C",
+      "file": "laps/kos.csv"
+    },
+    {
+      "code": "LIN",
+      "name": "Lindqvist",
+      "color": "#52E252",
+      "file": "laps/lin.csv"
+    },
+    {
+      "code": "ODA",
+      "name": "Oda",
+      "color": "#6692FF",
+      "file": "laps/oda.csv"
+    }
+  ]
+}

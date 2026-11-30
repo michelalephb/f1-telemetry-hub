@@ -1,0 +1,68 @@
+name: studio
+
+# Renders the Studio 3D Reels of one job (studio/jobs/<job>): lap files in, mp4 files out as an artifact.
+# Independent of the Instagram pipeline: no secrets, no database, posts nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      job: {description: "Folder under studio/jobs (sample = the made up kart league)", default: "sample"}
+      only: {description: "Templates to render, comma separated (empty = all of the job)", default: ""}
+  push:
+    branches-ignore: [main]
+    paths: ["studio/**", ".github/workflows/studio.yml"]
+
+concurrency:
+  group: studio-${{ github.ref }}-${{ inputs.job || 'sample' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      JOB: ${{ inputs.job || 'sample' }}
+      ONLY: ${{ inputs.only || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: studio/render/package-lock.json
+      - name: Python libraries and ffmpeg (from pip, no apt)
+        run: |
+          pip install numpy scipy imageio-ffmpeg
+          sudo ln -sf "$(python -c 'import imageio_ffmpeg as i; print(i.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg
+          ffmpeg -version | head -n 1
+      - name: Three.js and headless Chromium
+        working-directory: studio/render
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Sample laps
+        if: env.JOB == 'sample'
+        run: python studio/sample/make_sample.py
+      - name: Prep (corners, classes, brake points, sectors)
+        run: |
+          case "$JOB" in *[!A-Za-z0-9_]*|"") echo "job name: letters, digits and underscores only"; exit 1;; esac
+          python studio/prep.py "studio/jobs/$JOB" "studio/out/$JOB" | tee "studio/out/$JOB.summary.txt"
+      - name: Render
+        run: |
+          case "$ONLY" in *[!a-z,]*) echo "only: template names separated by commas"; exit 1;; esac
+          node studio/render/render.js "studio/out/$JOB/scene.json" "studio/out/$JOB" ${ONLY:+--only "$ONLY"}
+          ls -la "studio/out/$JOB"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-${{ env.JOB }}
+          path: |
+            studio/out/${{ env.JOB }}/*.mp4
+            studio/out/${{ env.JOB }}/scene.json
+            studio/out/${{ env.JOB }}.summary.txt
+          retention-days: 30
+          if-no-files-found: error
