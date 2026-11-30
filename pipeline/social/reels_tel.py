@@ -2970,12 +2970,13 @@ REEL_SLOTS = {
     # Michel, 20 Nov growth plan: Reels reach about 35x more accounts than stories, and braking and pedal Reels
     # lead (braker_z2 2,213, pedal_record 1,853, pedal_wet 1,646 accounts reached at Las Vegas 2026). So 2 to 4
     # Reels every race week day, braking and pedal first. hourly.SLOTS adds Reels at HH:04 on days -3 to 0.
-    -5: {12: "guess", 18: "teammates_race"},                   # Monday (Saturday qualifying)
-    -4: {12: "guess2023", 18: "points_teams"},
+    # Michel, 30 Nov: standings, teammates and guess Reels are dropped (47 measured Reels: 258 to 736 views each
+    # against a median of 1,220; braking and overtakes lead with 102,646 and 59,095). Monday and Tuesday carry
+    # the Reels of the race before (posted by hand, about one every 3 h), so no slots there.
     -3: {12: "braker", 21: "pedal_record"},                    # + History Reel at 18:04
-    -2: {12: "braker_z2", 15: "pedal_pole", 21: "teammates"},
+    -2: {12: "braker_z2", 15: "pedal_pole", 21: "overtake_spots"},
     -1: {12: "braker_z3", 15: "ghost"},                        # + pedal_wet 9:04, braker_fp2 18:04
-    0: {12: "board_q", 15: "ghost_q", 19: "pedal_fp3", 21: "points"},   # board_q: the standard first quali Reel (Michel, 20 Nov)
+    0: {12: "board_q", 15: "ghost_q", 19: "pedal_fp3"},        # board_q: the standard first quali Reel (Michel, 20 Nov)
     1: {8: "ribbon_q", 10: "strengths_q", 12: "delta_q_ver_rus", 14: "strengths_q_ant_rus_lec_ham", 22: "overtakes_race"},   # Las Vegas 2026: all approved
     # Reels before 4 PM, then race news only (Michel, 21 Nov); braker_fp2 off (not previewed)   # night qualifying; delta_q_ver_rus is the
     # Las Vegas 2026 front row (elsewhere it finds no such pair and falls back); board_q went out Friday night there   # night qualifying (Las Vegas style);
@@ -2983,8 +2984,9 @@ REEL_SLOTS = {
 }
 # A slot whose data is not in (live session not run yet, no wet pole here) takes the next of these not yet
 # posted this GP, best reach first (hourly.build_reel)
-FALLBACK = ["braker_z3", "braker_z2", "braker", "pedal_pole", "pedal_record", "ghost", "teammates", "points",
-            "guess2023", "guess", "points_teams", "teammates_race"]
+FALLBACK = ["braker_z3", "braker_z2", "braker", "pedal_pole", "pedal_record", "ghost", "overtake_spots"]
+# Dropped on 30 Nov (Michel): still buildable by hand, never scheduled and never a fallback
+DROPPED = ("guess", "guess2023", "teammates", "teammates_race", "points", "points_teams")
 # Last line of every Reel caption and the end card: a reason to send it (sends per reach is the signal
 # Instagram leans on for reach to non followers). Keyed by the start of the kind.
 SEND = {
