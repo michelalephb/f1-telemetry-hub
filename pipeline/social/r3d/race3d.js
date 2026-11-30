@@ -369,5 +369,103 @@ if (cfg.mode === "t6") {
   };
 }
 
+// ================================================================ 6. corner dissection: latest braker against the quickest
+// Michel, 30 Nov 2026: Turn 1 and Turn 6, brake point, apex speed, exit speed; braking latest is not always quicker.
+if (cfg.mode === "dissect") {
+  const C = S.corners, SEG = cfg.seg || 300;
+  const segs = C.map((c) => {
+    const two = [c.late, c.quick];                                   // lane 0 latest braker, lane 1 quickest
+    const lanes = brakeLanes(c.i, two.map((r) => ({ ...r, m: r.brake })), 300).map((L, j) => {
+      // only two lanes: centre them on the track
+      return L;
+    });
+    lanes[0].latest = true;
+    const off = (j) => -TW / 2 + LANE * (j + 0.5);
+    const lo = Math.min(c.late.apex, c.quick.apex, c.late.exit, c.quick.exit) - 12;
+    const hi = Math.max(c.late.exit, c.quick.exit, c.late.apex, c.quick.apex);
+    const hV = (v) => 2 + (v - lo) * 8 / (hi - lo);                // tallest pillar 10 units in each corner
+    const apexP = two.map((r, j) => { const m = pillar(r.color, LANE * 0.9); m.position.copy(at(P, c.i).addScaledVector(at(NR, c.i).normalize(), off(j))); return m; });
+    const exitI = c.i + idxM(100);
+    const exitT = two.map((r, j) => { const q = ribbon(c.i + idxM(6), exitI, off(j) - LANE * 0.42, off(j) + LANE * 0.42, r.color, 0.06, 0.95); q.visible = false; return q; });
+    const exitP = two.map((r, j) => { const m = pillar(r.color, LANE * 0.9); m.position.copy(at(P, exitI).addScaledVector(at(NR, exitI).normalize(), off(j))); return m; });
+    const tB = tag(`<div class="t"><span style="color:${c.late.color};font-weight:600">${c.late.code}</span> ${Math.round(c.late.brake)}<span class="u">M</span></div><div class="k">LATEST ON THE BRAKES</div>`,
+      lanes[0].p.clone().setY(4.6), "big");
+    const tA = tag(`<div class="k">APEX SPEED</div>`, at(P, c.i).setY(hV(Math.max(c.late.apex, c.quick.apex)) + 1.6));
+    const tE = tag(`<div class="k">EXIT, 100 M AFTER THE APEX</div>`, at(P, exitI).setY(hV(Math.max(c.late.exit, c.quick.exit)) + 1.6));
+    return { c, two, lanes, apexP, exitT, exitP, tB, tA, tE, hV, exitI, cam: stopCam(c.i, { atM: 200, side: 8, height: 14, back: 24 }) };
+  });
+  const orbit = (s, f0, f) => {
+    const cc = at(P, s.c.i + idxM(lerp(-55, 25, ease((f - f0 - 60) / 90)))).setY(2.5);
+    const az0 = Math.atan2(s.cam.pos.z - cc.z, s.cam.pos.x - cc.x);
+    const az = az0 + lerp(0, 0.9, ease((f - f0) / 170)), d = 46, el = 0.88;
+    return { pos: new THREE.Vector3(cc.x + d * Math.cos(el) * Math.cos(az), d * Math.sin(el), cc.z + d * Math.cos(el) * Math.sin(az)), look: cc };
+  };
+  const PHB = 110, PHA = 165, PHE = 215;                            // phase starts inside a segment (frames)
+  const camOf = (k, lf, f) => {
+    const s = segs[k];
+    const brakeCam = { pos: s.cam.pos.clone(), look: s.cam.look.clone() };
+    const fwd = stopCam(s.c.i, { atM: 90, side: 8, height: 14, back: 24 });
+    const b = { pos: brakeCam.pos.clone().lerp(fwd.pos, ease((lf - 20) / (PHB - 20))), look: brakeCam.look.clone().lerp(fwd.look, ease((lf - 20) / (PHB - 20))) };
+    const o = orbit(s, F0 + k * SEG + PHB, f);
+    return { pos: b.pos.clone().lerp(o.pos, ease((lf - PHB + 10) / 45)), look: b.look.clone().lerp(o.look, ease((lf - PHB + 10) / 45)) };
+  };
+  const cellOf = (v, unit, on, best, dec = 0) => `<td class="${on && best ? "best" : ""}" style="opacity:${on ? 1 : 0.12}">${on ? v.toFixed(dec) : "···"}<span class="u" style="font-size:14px">${unit}</span></td>`;
+  frame = (f) => {
+    const g = f - F0, k = Math.max(0, Math.min(C.length - 1, Math.floor(g / SEG))), lf = g - k * SEG;
+    const inTour = f >= F0 && f < F1;
+    segs.forEach((s, j) => {
+      const past = j < k || f >= F1, now = j === k && inTour;
+      const l = past ? 1e9 : now ? lf : -1e9;
+      const front = l < 0 ? -1e9 : s.c.i - idxM(300) + ease((l - 24) / (PHB - 40)) * idxM(310);
+      runLanes(s.lanes, front);
+      const shrink = 1 - 0.55 * ease((l - PHA) / 30);                // brake boards step back once the apex phase starts
+      s.lanes.forEach((L) => { if (L.board.visible) L.board.scale.y *= shrink; });
+      const gA = ease((l - PHA) / 28), run = ease((l - PHE) / 30), gE = ease((l - PHE - 26) / 26);
+      s.two.forEach((r, q) => {
+        s.apexP[q].userData.setH(gA * s.hV(r.apex));
+        s.exitT[q].visible = run > 0; s.exitT[q].geometry.setDrawRange(0, Math.floor(run * s.exitT[q].userData.n) * 6);
+        s.exitP[q].userData.setH(gE * s.hV(r.exit));
+      });
+      s.tB.on = now && lf > PHB - 14 && lf < PHA ? 1 : 0;
+      s.tA.on = now && lf > PHA + 20 && lf < PHE + 10 ? 1 : 0;
+      s.tE.on = now && lf > PHE + 40 && lf < SEG - 4 ? 1 : 0;
+    });
+    // camera
+    if (f < F0) setCam(overview(f));
+    else if (inTour) {
+      const here = camOf(k, lf, f);
+      if (k > 0 && lf < 40) { const prev = camOf(k - 1, SEG, f); setCam(prev, here, ease(lf / 40)); }
+      else if (k === 0 && lf < 40) setCam(overview(f), here, ease(lf / 40));
+      else setCam(here);
+    } else setCam(camOf(C.length - 1, SEG, F1), overview(f, { el: 0.95 }), ease((f - F1) / 45));
+    // HUD
+    if (inTour) {
+      const s = segs[k], c = s.c;
+      const on = { entry: lf > 30, brake: lf > PHB - 10, apex: lf > PHA + 24, exit: lf > PHE + 44, t: lf > SEG - 100 };
+      const best = (key, fn) => fn(c.late[key], c.quick[key]);
+      const rowsH = s.two.map((r) => `<tr><td class="c" style="color:${r.color}">${r.code}</td>` +
+        cellOf(r.entry, "KM/H", on.entry, false) +
+        cellOf(r.brake, "M", on.brake, r.brake === Math.min(c.late.brake, c.quick.brake)) +
+        cellOf(r.apex, "KM/H", on.apex, r.apex === Math.max(c.late.apex, c.quick.apex)) +
+        cellOf(r.exit, "KM/H", on.exit, r.exit === Math.max(c.late.exit, c.quick.exit)) +
+        cellOf(r.t, "S", on.t, r.t === Math.min(c.late.t, c.quick.t), 2) + `</tr>`).join("");
+      const vk = ease((lf - (SEG - 82)) / 18);
+      const dt = c.d_t.toFixed(2);
+      hud.style.opacity = (k === 0 ? ease((lf - 10) / 20) : 1) * (1 - ease((f - F1 + 12) / 12));
+      hud.innerHTML = `<div class="k">TURN ${c.n} · LATEST ON THE BRAKES AGAINST QUICKEST THROUGH</div>` +
+        `<table class="t" style="margin-top:10px"><tr><th></th><th class="k">TOP SPEED</th><th class="k">BRAKES</th><th class="k">APEX</th><th class="k">EXIT</th><th class="k">CORNER</th></tr>${rowsH}</table>` +
+        `<div class="sm" style="opacity:${vk};font-size:30px;margin-top:14px"><b style="color:${c.quick.color};font-weight:600">${c.quick.code}</b> brakes ${c.d_brake.toFixed(0)}<span class="u" style="font-size:15px">M</span> earlier ` +
+        `and is ${dt}<span class="u" style="font-size:15px">S</span> quicker through Turn ${c.n}</div>`;
+    } else if (f >= F1 + 12) {
+      hud.style.opacity = ease((f - F1 - 12) / 25);
+      hud.innerHTML = `<div class="mid" style="font-size:40px">Latest on the brakes,<br>not quickest through</div>` +
+        C.map((c) => `<div class="sm" style="font-size:28px;margin-top:8px">T${c.n} <b style="color:${c.late.color};font-weight:600">${c.late.code}</b> latest · ` +
+          `<b style="color:${c.quick.color};font-weight:600">${c.quick.code}</b> ${c.d_t.toFixed(2)}<span class="u" style="font-size:15px">S</span> quicker</div>`).join("") +
+        `<div class="k" style="margin-top:14px">CORNER TIME: 250 M BEFORE TO 150 M AFTER THE APEX</div>`;
+    } else hud.style.opacity = 0;
+    placeTags();
+  };
+}
+
 window.renderFrame = (f) => { frame(f); renderer.render(scene, camera); return true; };
 window.ready = true;
