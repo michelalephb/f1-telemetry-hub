@@ -40,3 +40,15 @@ project and a FIT file from the Garmin FIT SDK). They are not committed here; wi
 - One file per rider. Several sessions of one day, and progress across days, need accounts (phase 1).
 - Parsing runs on the main thread; files over about 100 MB of text may pause the page for a few seconds. A Web
   Worker is the fix if riders hit it.
+
+## Track detection
+
+`web/lib/trackday/tracks.ts`, tests in `web/tests/tracks.test.ts`.
+
+1. Venue: median GPS position of the session, nearest venue within its radius (3 km).
+2. Layout: best lap length within 6% of a stored layout, filtered by direction when the layout name states one (13CW, Chuckwalla CW and CCW). More than one fit, or a layout at the venue with no verified length, means the rider confirms the layout. Nothing is guessed silently.
+3. Official data: a confirmed layout with a stored start line re-times the laps on that line; stored turn points rename corners to the official turn numbers (nearest within 60 m).
+
+Data policy: every venue and layout carries a source. Venue coordinates and layout lengths come from each circuit's Wikipedia infobox (checked 30 Nov 2026). Start lines and turn points are empty for every track today: no open source publishes them. They are captured from a real rider file with the "Export this circuit's start line and corners" link on the page (`trackDefinition()`), corrected against the official circuit map, then entered with a source.
+
+Known gaps: Buttonwillow 13CW length conflict (Wikipedia 3.000 mi, SCCA 2.68 mi); 13CCW and The Circuit lengths unverified; Thunderhill East bypass not entered; Sonoma Long and WTCC are 0.6% apart, so the rider always picks there.

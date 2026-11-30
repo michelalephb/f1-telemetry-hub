@@ -1,14 +1,26 @@
 'use client'
 
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { parseFile } from '@/lib/trackday/parse'
 import { buildSession, fmtLap, gateAt, toUnit, type Session, type SpeedUnit } from '@/lib/trackday/analyze'
 import { sampleSession } from '@/lib/trackday/sample'
 import { cornersCsv, download, lapsCsv, shareCard } from '@/lib/trackday/export'
 import { SUPPORTED_FORMATS, type Parsed } from '@/lib/trackday/types'
+import { VENUES, detect, gateFromStart, nameCorners, trackDefinition, type Detection, type Layout, type Venue } from '@/lib/trackday/tracks'
 import { SpeedTrace, TrackMap } from './charts'
 
 type Loaded = { name: string; parsed: Parsed }
+type Chosen = { venue: Venue | null; layout: Layout | null; confirmed: boolean; byUser: boolean }
+
+/** pick: null follows detection; 'none' means not a listed track; 'venue/layout' is the rider's choice ('venue/' when only the venue is known). */
+function resolveTrack(det: Detection | null, pick: string | null): Chosen {
+  if (pick === null) return { venue: det?.venue ?? null, layout: det?.layout ?? null, confirmed: !!det?.layout && !det.ambiguous, byUser: false }
+  if (pick === 'none') return { venue: null, layout: null, confirmed: false, byUser: true }
+  const [v, l] = pick.split('/')
+  const venue = VENUES.find((x) => x.id === v) ?? null
+  const layout = venue?.layouts.find((x) => x.id === l) ?? null
+  return { venue, layout, confirmed: !!layout, byUser: true }
+}
 
 const ACCEPT = Array.from(new Set(SUPPORTED_FORMATS.flatMap((f) => f.ext))).join(',')
 
@@ -27,6 +39,7 @@ export default function TrackdayApp() {
   const [error, setError] = useState<string | null>(null)
   const [cmp, setCmp] = useState<string>('auto')
   const [hover, setHover] = useState<number | null>(null)
+  const [pick, setPick] = useState<string | null>(null)
 
   const load = useCallback(async (file: File, who: 'me' | 'friend') => {
     setError(null)
@@ -34,7 +47,7 @@ export default function TrackdayApp() {
     const t0 = performance.now()
     try {
       const parsed = await parseFile(file)
-      if (who === 'me') { setMe({ name: file.name, parsed }); setGateIdx(null); setFriend(null); setCmp('auto') } else { setFriend({ name: file.name, parsed }); setCmp('friend') }
+      if (who === 'me') { setMe({ name: file.name, parsed }); setGateIdx(null); setPick(null); setFriend(null); setCmp('auto') } else { setFriend({ name: file.name, parsed }); setCmp('friend') }
       track('trackday_file', { format: parsed.format, fixes: parsed.fixes.length, ms: Math.round(performance.now() - t0), who })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -44,12 +57,20 @@ export default function TrackdayApp() {
     }
   }, [])
 
+  const base = useMemo<Session | null>(() => (me ? buildSession(me.parsed) : null), [me])
+  const det = useMemo<Detection | null>(() => (base ? detect(base) : null), [base])
+  const chosen = useMemo(() => resolveTrack(det, pick), [det, pick])
+  useEffect(() => { if (det) track('trackday_detect', { venue: det.venue?.id ?? 'none', layout: det.layout?.id ?? 'none', confidence: det.confidence }) }, [det])
+
   const session = useMemo<Session | null>(() => {
-    if (!me) return null
-    const base = buildSession(me.parsed)
-    if (gateIdx === null) return base
-    return buildSession(me.parsed, { origin: base.origin, gate: gateAt(base.points, gateIdx) })
-  }, [me, gateIdx])
+    if (!me || !base) return null
+    let s = base
+    // A start line moved by hand wins; otherwise the official line of a confirmed layout, when one is stored.
+    if (gateIdx !== null) s = buildSession(me.parsed, { origin: base.origin, gate: gateAt(base.points, gateIdx) })
+    else if (chosen.confirmed && chosen.layout?.start) s = buildSession(me.parsed, { origin: base.origin, gate: gateFromStart(chosen.layout.start) })
+    if (chosen.confirmed && chosen.layout?.turns?.length) s = { ...s, corners: nameCorners(s.corners, chosen.layout.turns, s.origin) }
+    return s
+  }, [me, base, gateIdx, chosen])
 
   const friendSession = useMemo<Session | null>(() => {
     if (!friend || !session) return null
@@ -60,7 +81,7 @@ export default function TrackdayApp() {
     return (
       <div className="space-y-8">
         <Intro />
-        <Upload onFile={(f) => load(f, 'me')} onSample={() => { setMe({ name: 'Sample session', parsed: sampleSession() }); setGateIdx(null); setFriend(null); track('trackday_sample') }} busy={busy} error={error} />
+        <Upload onFile={(f) => load(f, 'me')} onSample={() => { setMe({ name: 'Sample session', parsed: sampleSession() }); setGateIdx(null); setPick(null); setFriend(null); track('trackday_sample') }} busy={busy} error={error} />
         <Formats />
       </div>
     )
@@ -76,6 +97,8 @@ export default function TrackdayApp() {
   else if (ranked[1]) other = { trace: ranked[1].l.trace, label: `Lap ${ranked[1].l.n}` }
   const bl = s.best >= 0 ? s.cornerLaps[s.best] : undefined
   const u = unit === 'mph' ? 'mph' : 'km/h'
+  const official = chosen.confirmed && !!chosen.layout?.turns?.length && s.corners.some((c) => !/^C\d+$/.test(c.name))
+  const cardTitle = chosen.confirmed && chosen.venue && chosen.layout ? `${chosen.venue.short} ${chosen.layout.name}` : me.name.replace(/\.\w+$/, '')
 
   return (
     <div className="space-y-6">
@@ -87,6 +110,7 @@ export default function TrackdayApp() {
             {s.source.format}{s.source.device ? ` · ${s.source.device}` : ''} · {s.quality.rateHz >= 2 ? Math.round(s.quality.rateHz) : s.quality.rateHz.toFixed(1)} Hz
             {s.source.startTime ? ` · ${s.source.startTime.toLocaleString()}` : ''} · {s.laps.length} laps, {s.laps.filter((l) => l.valid).length} timed
           </p>
+          {det && <TrackChip det={det} chosen={chosen} pick={pick} lineMoved={gateIdx !== null} onPick={(v) => { setPick(v); track('trackday_pick_track', { pick: v ?? 'auto' }) }} />}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div role="group" aria-label="Speed unit" className="flex rounded-lg border border-line p-0.5 text-sm">
@@ -132,9 +156,9 @@ export default function TrackdayApp() {
               ))}
             </ol>
           ) : <p className="mt-4 text-sm text-mute">{s.best < 0 ? 'No timed laps yet, so no debrief. Check the start line on the map.' : 'Your best lap is already within 0.03 s of your best in every corner. Consistent day.'}</p>}
-          <p className="mt-4 text-xs text-mute">Compared with your own best in each corner today. Corners are numbered from your start line, not the official turn numbers. Brake points are estimated from GPS speed.</p>
+          <p className="mt-4 text-xs text-mute">Compared with your own best in each corner today. {official ? 'Corners carry the official turn numbers of this layout.' : 'Corners are numbered from your start line, not the official turn numbers.'} Brake points are estimated from GPS speed.</p>
           <div className="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
-            <button type="button" onClick={async () => { download(`${me.name.replace(/\.\w+$/, '')}_debrief.png`, await shareCard(s, unit, me.name.replace(/\.\w+$/, ''))); track('trackday_export', { kind: 'png' }) }}
+            <button type="button" onClick={async () => { download(`${me.name.replace(/\.\w+$/, '')}_debrief.png`, await shareCard(s, unit, cardTitle)); track('trackday_export', { kind: 'png' }) }}
               className="min-h-11 rounded-lg bg-cyan px-4 text-sm font-semibold text-bg">Export share card</button>
             <button type="button" onClick={() => { download('laps.csv', lapsCsv(s, unit)); track('trackday_export', { kind: 'laps_csv' }) }} className="min-h-11 rounded-lg border border-line px-4 text-sm hover:border-ink/60">Laps CSV</button>
             <button type="button" onClick={() => { download('corners.csv', cornersCsv(s, unit)); track('trackday_export', { kind: 'corners_csv' }) }} className="min-h-11 rounded-lg border border-line px-4 text-sm hover:border-ink/60">Corners CSV</button>
@@ -212,7 +236,46 @@ export default function TrackdayApp() {
           {s.notes.map((n) => <li key={n}>{n}</li>)}
           <li>Your file was read in this browser. Nothing was uploaded.</li>
         </ul>
+        {det && s.best >= 0 && (
+          <button type="button" className="mt-3 text-xs text-cyan underline"
+            onClick={() => { download(`trackdef_${chosen.venue?.id ?? 'unknown'}_${chosen.layout?.id ?? 'layout'}.json`, JSON.stringify(trackDefinition(s, { ...det, venue: chosen.venue, layout: chosen.layout }), null, 2), 'application/json'); track('trackday_export', { kind: 'trackdef' }) }}>
+            Export this circuit&apos;s start line and corners (helps us add your track)
+          </button>
+        )}
       </section>
+    </div>
+  )
+}
+
+function TrackChip({ det, chosen, pick, lineMoved, onPick }: { det: Detection; chosen: Chosen; pick: string | null; lineMoved: boolean; onPick: (v: string | null) => void }) {
+  const label = chosen.venue ? `${chosen.venue.name}${chosen.layout && chosen.confirmed ? `, ${chosen.layout.name}` : ''}` : 'Track not recognised'
+  const status = chosen.byUser ? 'Chosen' : chosen.confirmed ? 'Detected' : chosen.venue ? 'Detected venue' : null
+  const needsPick = !chosen.byUser && chosen.venue && !chosen.confirmed
+  const value = pick ?? (needsPick ? '' : det.venue ? `${det.venue.id}/${det.layout?.id ?? ''}` : 'none')
+  const missing = chosen.confirmed && chosen.layout && (!chosen.layout.start || !chosen.layout.turns?.length)
+  return (
+    <div className="mt-3 max-w-2xl rounded-lg border border-line bg-card px-3 py-2 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        {status && <span className={`rounded px-1.5 py-0.5 font-mono text-[11px] uppercase tracking-wider ${chosen.confirmed ? 'bg-cyan/15 text-cyan' : 'bg-[#C9A96E]/15 text-[#C9A96E]'}`}>{status}</span>}
+        <span className="font-semibold">{label}</span>
+        <label className="ml-auto flex items-center gap-2 text-xs text-mute">{needsPick ? 'Confirm layout' : 'Wrong?'}
+          <select aria-label="Track and layout" value={value} onChange={(e) => onPick(e.target.value)} className="min-h-9 max-w-[14rem] rounded-md border border-line bg-bg px-2 text-ink">
+            {needsPick && <option value="" disabled>Choose a layout</option>}
+            {VENUES.map((v) => (
+              <optgroup key={v.id} label={v.name}>
+                <option value={`${v.id}/`}>{v.short}, layout not listed</option>
+                {v.layouts.map((l) => <option key={l.id} value={`${v.id}/${l.id}`}>{v.short}, {l.name}</option>)}
+              </optgroup>
+            ))}
+            <option value="none">Another track</option>
+          </select>
+        </label>
+        {pick !== null && <button type="button" className="text-xs text-mute underline" onClick={() => onPick(null)}>use detection</button>}
+      </div>
+      {!chosen.byUser && <p className="mt-1 text-xs text-mute">{det.reason}{needsPick && det.fits.length > 1 ? ` Possible: ${det.fits.map((f) => f.layout.name).join(', ')}.` : ''}</p>}
+      {chosen.confirmed && chosen.layout?.note && <p className="mt-1 text-xs text-mute">{chosen.layout.note}</p>}
+      {chosen.venue?.note && !chosen.confirmed && <p className="mt-1 text-xs text-mute">{chosen.venue.note}</p>}
+      {missing && !lineMoved && <p className="mt-1 text-xs text-mute">Official start line and turn numbers for this layout are not entered yet, so laps are timed on the automatic line.</p>}
     </div>
   )
 }
