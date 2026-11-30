@@ -6,3 +6,7 @@ __pycache__/
 .venv/
 .openf1_cache/
 openf1_cache_dirty
+
+# Studio: renders and local node modules
+studio/out/
+studio/render/node_modules/

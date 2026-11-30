@@ -1,0 +1,8 @@
+{
+  "name": "telemetry-hub-studio-render",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Renders the Studio 3D templates frame by frame (Three.js in headless Chromium) and encodes them with ffmpeg.",
+  "scripts": { "render": "node render.js" },
+  "dependencies": { "playwright": "1.63.0", "three": "0.170.0" }
+}
