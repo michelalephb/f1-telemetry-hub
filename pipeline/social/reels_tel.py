@@ -3178,8 +3178,9 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
         lap = {"t": p.t.tolist(), "dist": p.dist.tolist(), "speed": p.speed.tolist(), "throttle": p.throttle.tolist(),
                "brake": p.brake.tolist(), "gear": p.gear.tolist(), "x": p.x.tolist(), "y": p.y.tolist(), "lap_s": p.lap_s,
                "compound": cpd, "lap": h[0]["fl_lap"]}
-        pedal(p, lap, video, ["Inside the", "race lap record"], f"{p.driver}, {p.ref_year}, lap {h[0]['fl_lap']}, {h[0]['fl_time']}")
-        cap = _cap(p, kind, f"🎥 Inside the {name} race lap record: {drv(p.driver, p.colors)}, {p.ref_year}, {h[0]['fl_time']} on lap {h[0]['fl_lap']}",
+        # last year's fastest race lap, not always the circuit record (Yas Marina 2025: LEC 1:26.725, record MAG 1:25.637 in 2024)
+        pedal(p, lap, video, ["Inside the", f"{p.ref_year} fastest lap"], f"{p.driver}, {p.ref_year}, lap {h[0]['fl_lap']}, {h[0]['fl_time']}")
+        cap = _cap(p, kind, f"🎥 Inside the fastest lap of the {p.ref_year} {name} race: {drv(p.driver, p.colors)}, {h[0]['fl_time']} on lap {h[0]['fl_lap']} (official timing).",
                    "👀 Throttle, brake, gear and speed, live on the map, shown faster than real time.",
                    f"🏁 Top speed {p.stats['top_speed']} km/h, {p.stats['flat_pct']}% of the lap flat out.",
                    "💾 Save it.\n💬 Who are you backing this weekend?")
