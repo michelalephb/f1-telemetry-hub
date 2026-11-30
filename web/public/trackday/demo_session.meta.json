@@ -1,0 +1,16 @@
+{
+ "length_m": 3216.0,
+ "hz": 10,
+ "laps_s": [
+  83.312,
+  83.094,
+  82.857,
+  83.62,
+  82.665,
+  82.579,
+  82.902,
+  82.733
+ ],
+ "top_kph": 221.0,
+ "note": "Made up circuit and rider. Lap times at the model's line; the tool places its own line, so its laps differ a little."
+}

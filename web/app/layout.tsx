@@ -53,7 +53,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <nav aria-label="Main" className="-ml-3 flex w-full flex-wrap items-center gap-1 text-sm sm:ml-auto sm:w-auto">
               <Link href="/" className="flex min-h-11 items-center rounded-lg px-3 text-mute hover:text-ink">Season</Link>
               <Link href="/historique/" className="flex min-h-11 items-center rounded-lg px-3 text-mute hover:text-ink"><span className="sm:hidden">History</span><span className="hidden sm:inline">F1 History Analytics</span></Link>
-              <Link href="/studio/" className="flex min-h-11 items-center rounded-lg px-3 text-mute hover:text-ink">Studio</Link>
+              <Link href="/trackday/" className="flex min-h-11 items-center rounded-lg px-3 text-mute hover:text-ink">Track days</Link>
               <a href="https://www.instagram.com/f1telemetryhub/" target="_blank" rel="noopener noreferrer"
                 className="ml-auto flex min-h-11 items-center gap-1.5 rounded-lg border border-line px-3 text-ink hover:border-ink/60 sm:ml-1">
                 Instagram
