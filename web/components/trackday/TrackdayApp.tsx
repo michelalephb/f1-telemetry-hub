@@ -7,7 +7,8 @@ import { sampleSession } from '@/lib/trackday/sample'
 import { cornersCsv, download, lapsCsv, shareCard } from '@/lib/trackday/export'
 import { SUPPORTED_FORMATS, type Parsed } from '@/lib/trackday/types'
 import { VENUES, detect, gateFromStart, nameCorners, trackDefinition, type Detection, type Layout, type Venue } from '@/lib/trackday/tracks'
-import { SpeedTrace, TrackMap } from './charts'
+import { TrackMap } from './charts'
+import LapCompare from './LapCompare'
 
 type Loaded = { name: string; parsed: Parsed }
 type Chosen = { venue: Venue | null; layout: Layout | null; confirmed: boolean; byUser: boolean }
@@ -37,8 +38,7 @@ export default function TrackdayApp() {
   const [unit, setUnit] = useState<SpeedUnit>('mph')
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [cmp, setCmp] = useState<string>('auto')
-  const [hover, setHover] = useState<number | null>(null)
+  const [focusLap, setFocusLap] = useState<{ lap: number; k: number } | null>(null)
   const [pick, setPick] = useState<string | null>(null)
 
   const load = useCallback(async (file: File, who: 'me' | 'friend') => {
@@ -47,7 +47,7 @@ export default function TrackdayApp() {
     const t0 = performance.now()
     try {
       const parsed = await parseFile(file)
-      if (who === 'me') { setMe({ name: file.name, parsed }); setGateIdx(null); setPick(null); setFriend(null); setCmp('auto') } else { setFriend({ name: file.name, parsed }); setCmp('friend') }
+      if (who === 'me') { setMe({ name: file.name, parsed }); setGateIdx(null); setPick(null); setFriend(null); setFocusLap(null) } else { setFriend({ name: file.name, parsed }) }
       track('trackday_file', { format: parsed.format, fixes: parsed.fixes.length, ms: Math.round(performance.now() - t0), who })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -76,6 +76,8 @@ export default function TrackdayApp() {
     if (!friend || !session) return null
     return buildSession(friend.parsed, { origin: session.origin, gate: session.gate, corners: session.corners })
   }, [friend, session])
+  // The friend's file on its own line, only to explain a mismatch (other track or other layout).
+  const friendOwn = useMemo<Session | null>(() => (friend ? buildSession(friend.parsed) : null), [friend])
 
   if (!me || !session) {
     return (
@@ -89,12 +91,6 @@ export default function TrackdayApp() {
 
   const s = session
   const best = s.best >= 0 ? s.laps[s.best] : null
-  // What the speed trace compares the best lap with: the friend's best, a chosen lap, or the second best lap.
-  const ranked = s.laps.map((l, i) => ({ l, i })).filter((x) => x.l.valid).sort((a, b) => a.l.time - b.l.time)
-  let other: { trace: Session['laps'][number]['trace']; label: string } | null = null
-  if (cmp === 'friend' && friendSession && friendSession.best >= 0) other = { trace: friendSession.laps[friendSession.best].trace, label: 'Friend' }
-  else if (cmp.startsWith('lap:')) { const l = s.laps[Number(cmp.slice(4))]; if (l) other = { trace: l.trace, label: `Lap ${l.n}` } }
-  else if (ranked[1]) other = { trace: ranked[1].l.trace, label: `Lap ${ranked[1].l.n}` }
   const bl = s.best >= 0 ? s.cornerLaps[s.best] : undefined
   const u = unit === 'mph' ? 'mph' : 'km/h'
   const official = chosen.confirmed && !!chosen.layout?.turns?.length && s.corners.some((c) => !/^C\d+$/.test(c.name))
@@ -137,7 +133,7 @@ export default function TrackdayApp() {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
         <section className="rounded-xl border border-line bg-card p-4">
           <h2 className="mb-3 text-xs uppercase tracking-wider text-mute">Best lap, coloured by speed</h2>
-          <TrackMap s={s} hover={hover} unit={unit} onPick={(i) => { setGateIdx(i); track('trackday_move_line') }} />
+          <TrackMap s={s} hover={null} unit={unit} onPick={(i) => { setGateIdx(i); track('trackday_move_line') }} />
           {gateIdx !== null && <button type="button" className="mt-2 text-xs text-cyan underline" onClick={() => setGateIdx(null)}>Put the start line back where it was found</button>}
         </section>
         <section className="rounded-xl border border-line bg-card p-4">
@@ -167,22 +163,14 @@ export default function TrackdayApp() {
       </div>
 
       {best && (
-        <section className="rounded-xl border border-line bg-card p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-xs uppercase tracking-wider text-mute">Speed, best lap (lap {best.n}){other ? ` against ${other.label.toLowerCase() === 'friend' ? 'your friend’s best' : other.label.toLowerCase()}` : ''}</h2>
-            <label className="flex items-center gap-2 text-sm text-mute">Compare with
-              <select value={cmp} onChange={(e) => setCmp(e.target.value)} className="min-h-10 rounded-lg border border-line bg-bg px-2 text-ink">
-                <option value="auto">Second best lap</option>
-                {friendSession && friendSession.best >= 0 && <option value="friend">Friend, best lap {fmtLap(friendSession.laps[friendSession.best].time)}</option>}
-                {s.laps.map((l, i) => i !== s.best && <option key={i} value={`lap:${i}`}>Lap {l.n}, {fmtLap(l.time)}{l.valid ? '' : ' (slow)'}</option>)}
-              </select>
-            </label>
-          </div>
-          <SpeedTrace a={best.trace} b={other?.trace ?? null} s={s} unit={unit} labelA="You" labelB={other?.label ?? ''} hover={hover} onHover={setHover} />
+        <section id="compare" className="scroll-mt-4 rounded-xl border border-line bg-card p-4">
+          <h2 className="text-xs uppercase tracking-wider text-mute">Compare laps</h2>
+          <p className="mb-3 mt-1 font-head text-xl font-bold">Any lap against any lap{friendSession && friendSession.best >= 0 ? ', yours or your friend’s' : ''}</p>
+          <LapCompare me={s} friend={friendSession && friendSession.best >= 0 ? friendSession : null} unit={unit} focusLap={focusLap} />
         </section>
       )}
 
-      {friend && friendSession && <FriendPanel s={s} f={friendSession} unit={unit} name={friend.name} />}
+      {friend && friendSession && <FriendPanel s={s} f={friendSession} own={friendOwn} det={det} unit={unit} name={friend.name} />}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="rounded-xl border border-line bg-card p-4">
@@ -220,7 +208,7 @@ export default function TrackdayApp() {
                     <td className="py-1.5 pr-3 num">{l.n}</td>
                     <td className="pr-3 num">{fmtLap(l.time)}</td>
                     <td className="pr-3 num">{best && l.valid ? (i === s.best ? 'best' : `+${(l.time - best.time).toFixed(3)}`) : ''}</td>
-                    <td className="text-xs">{l.valid ? <button type="button" className="text-mute underline hover:text-ink" onClick={() => setCmp(`lap:${i}`)}>compare</button> : l.why}</td>
+                    <td className="text-xs">{l.valid ? <button type="button" className="text-mute underline hover:text-ink" onClick={() => { setFocusLap({ lap: i, k: Date.now() }); document.getElementById('compare')?.scrollIntoView({ behavior: 'smooth' }) }}>compare</button> : l.why}</td>
                   </tr>
                 ))}
               </tbody>
@@ -280,29 +268,43 @@ function TrackChip({ det, chosen, pick, lineMoved, onPick }: { det: Detection; c
   )
 }
 
-function FriendPanel({ s, f, unit, name }: { s: Session; f: Session; unit: SpeedUnit; name: string }) {
+function mismatch(s: Session, own: Session | null, det: Detection | null, name: string): string {
+  if (!own) return `No timed lap in ${name} on your start line.`
+  const mine = det?.venue
+  const theirs = detect(own).venue
+  if (mine?.id !== theirs?.id) return `${name} is from ${theirs ? theirs.name : 'another circuit'}, not ${mine ? mine.name : 'this circuit'}. Compare files from the same track day.`
+  const a = s.best >= 0 ? s.laps[s.best].dist : NaN
+  const b = own.best >= 0 ? own.laps[own.best].dist : NaN
+  if (Number.isFinite(a) && Number.isFinite(b) && Math.abs(b - a) / a > 0.06)
+    return `Same circuit, but your friend’s lap is ${(b / 1000).toFixed(2)} km and yours is ${(a / 1000).toFixed(2)} km: most likely a different layout. Compare laps from the same layout.`
+  return `No timed lap in ${name} on your start line. Check that your friend rode the same layout, or move your start line on the map.`
+}
+
+function FriendPanel({ s, f, own, det, unit, name }: { s: Session; f: Session; own: Session | null; det: Detection | null; unit: SpeedUnit; name: string }) {
   const a = s.best >= 0 ? s.cornerLaps[s.best] : undefined
   const b = f.best >= 0 ? f.cornerLaps[f.best] : undefined
   const u = unit === 'mph' ? 'mph' : 'km/h'
-  if (!a || !b) return <section className="rounded-xl border border-line bg-card p-4 text-sm text-mute">No timed lap in {name} on your start line. Both files must be from the same circuit and layout.</section>
+  if (!a || !b) return <section role="alert" className="rounded-xl border border-[#C9A96E]/50 bg-card p-4 text-sm">{mismatch(s, own, det, name)}</section>
   const da = s.laps[s.best].time
   const db = f.laps[f.best].time
+  const br = (v: number | null) => (v == null ? 'none' : String(Math.round(v)))
   return (
     <section className="rounded-xl border border-line bg-card p-4">
       <h2 className="text-xs uppercase tracking-wider text-mute">You against your friend, corner by corner</h2>
       <p className="mt-1 font-head text-xl font-bold">{db < da ? `Your friend is ${(da - db).toFixed(3)} s quicker` : `You are ${(db - da).toFixed(3)} s quicker`} over the best laps</p>
+      <p className="mt-1 text-xs text-mute"><span className="text-cyan">Cyan</span>: you are faster. <span className="text-[#A855F7]">Purple</span>: your friend is faster. Values read you / friend.</p>
       <div className="mt-3 overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead><tr className="text-left text-xs text-mute"><th className="py-1 pr-3 font-normal">Corner</th><th className="pr-3 font-normal">Time difference</th><th className="pr-3 font-normal">Apex, you / friend</th><th className="font-normal">Brake to apex, you / friend</th></tr></thead>
+        <table className="w-full whitespace-nowrap text-sm">
+          <thead><tr className="text-left text-xs text-mute"><th className="py-1 pr-3 font-normal">Corner</th><th className="pr-3 font-normal">Gap, s</th><th className="pr-3 font-normal">Apex, {u}</th><th className="font-normal">Brake to apex, m</th></tr></thead>
           <tbody>
             {s.corners.map((c, i) => {
               const d = a[i].time - b[i].time
               return (
                 <tr key={c.n} className="border-t border-line">
                   <td className="py-1.5 pr-3 font-mono">{c.name}</td>
-                  <td className={`pr-3 num ${Math.abs(d) >= 0.05 ? (d > 0 ? 'text-[#C9A96E]' : 'text-cyan') : ''}`}>{d > 0 ? `friend +${d.toFixed(2)} s` : `you +${(-d).toFixed(2)} s`}</td>
-                  <td className="pr-3 num">{Math.round(toUnit(a[i].minV, unit))} / {Math.round(toUnit(b[i].minV, unit))} {u}</td>
-                  <td className="num">{a[i].brakeDist != null ? `${Math.round(a[i].brakeDist as number)} m` : 'no braking'} / {b[i].brakeDist != null ? `${Math.round(b[i].brakeDist as number)} m` : 'no braking'}</td>
+                  <td className={`pr-3 num ${Math.abs(d) < 0.01 ? 'text-mute' : d > 0 ? 'text-[#A855F7]' : 'text-cyan'}`}>{Math.abs(d) < 0.01 ? 'even' : `+${Math.abs(d).toFixed(2)}`}</td>
+                  <td className="pr-3 num">{Math.round(toUnit(a[i].minV, unit))} / {Math.round(toUnit(b[i].minV, unit))}</td>
+                  <td className="num">{br(a[i].brakeDist)} / {br(b[i].brakeDist)}</td>
                 </tr>
               )
             })}

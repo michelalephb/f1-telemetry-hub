@@ -7,7 +7,7 @@ import type { Fix, Parsed } from './types.ts'
 import { finalize } from './clean.ts'
 import { unproject } from './analyze.ts'
 
-// Control points of a fictional 3.3 km circuit, metres. Closed loop, clockwise.
+// Control points of a fictional 3.3 km circuit, metres. Closed loop, driven counterclockwise.
 const CTRL: [number, number][] = [
   [0, 0], [420, 0], [620, 10], [700, 80], [690, 190], [560, 300], [470, 330], [460, 420], [560, 520], [700, 560],
   [760, 680], [690, 780], [520, 800], [300, 790], [200, 720], [230, 600], [330, 520], [310, 430], [180, 380],
