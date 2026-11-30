@@ -144,3 +144,37 @@ def test_q_official_falls_back_when_jolpica_has_no_times(monkeypatch):
     out = rt._q_official(types.SimpleNamespace(title="LUSAIL", season=2026))
     assert out[0]["code"] == "RUS" and out[0]["q3"] == "1:21.695"
     assert out[4]["code"] == "HAD" and out[4]["q3"] == "1:22.291"
+
+
+def test_prebuilt_posts_only_the_approved_file(tmp_path):
+    import hashlib
+    import json
+    import types
+    from pathlib import Path
+    from pipeline.social import reels_tel as rt
+
+    spec = json.loads((Path(rt.__file__).parent / "prebuilt" / "r3d_brakes.json").read_text())
+    p = types.SimpleNamespace(season=2026, round=22)
+    good = b"approved video bytes"
+    # the real spec pins the real file: other bytes are refused, nothing is written
+    assert rt.prebuilt(p, "r3d_brakes", tmp_path / "a.mp4", fetch=lambda url: good) is None
+    assert not (tmp_path / "a.mp4").exists()
+    # another Grand Prix never gets this Reel
+    assert rt.prebuilt(types.SimpleNamespace(season=2026, round=23), "r3d_brakes", tmp_path / "b.mp4", fetch=lambda url: good) is None
+    assert rt.prebuilt(p, "no_such_reel", tmp_path / "c.mp4", fetch=lambda url: good) is None
+    assert spec["url"].startswith("https://raw.githubusercontent.com/michelalephb/f1-telemetry-hub/") and len(spec["sha256"]) == 64
+
+
+def test_prebuilt_specs_are_complete():
+    import json
+    from pathlib import Path
+    from pipeline.social import reels_tel as rt
+    from pipeline.social.captions import clean, paragraphs
+
+    files = sorted((Path(rt.__file__).parent / "prebuilt").glob("*.json"))
+    assert len(files) >= 5
+    for f in files:
+        s = json.loads(f.read_text())
+        assert {"season", "round", "url", "sha256", "caption", "approved"} <= set(s)
+        cap = clean(paragraphs(*s["caption"], "💬 Who was your favourite driver today?"))
+        assert len(cap) < 1800 and "send it" not in cap.lower()

@@ -1,0 +1,12 @@
+{
+ "season": 2026,
+ "round": 22,
+ "url": "https://raw.githubusercontent.com/michelalephb/f1-telemetry-hub/c1d7d4a7af46d7466cd3168da0a8ec8508de28fb/prebuilt/f1th_reel3d_race_classes_lusail_20261130_v03.mp4",
+ "sha256": "ba00bc131d4bd02269fcc4f24bf63e7a330b9793b8e72d14bc93b6081e281c0d",
+ "approved": "Michel, in chat, 30 Nov 2026: all 3D models approved",
+ "caption": [
+  "🏁 Slow, medium, fast: who was quickest where in the Qatar race?",
+  "🐢 Slow corners (5): Mercedes, 0.07 s ahead of Red Bull.\n⚖️ Medium corners (4): Mercedes, 0.14 s ahead of Ferrari.\n🚀 Fast corners (7): McLaren, 0.07 s ahead of Mercedes.",
+  "📐 Our measurement from OpenF1 car data: median time through each corner zone (250 m before the apex to 150 m after) on every clean race lap, best car of each of the top 4 teams. Turns 2 and 3 were dead heats (0.001 s)."
+ ]
+}

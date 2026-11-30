@@ -1,0 +1,12 @@
+{
+ "season": 2026,
+ "round": 22,
+ "url": "https://raw.githubusercontent.com/michelalephb/f1-telemetry-hub/c1d7d4a7af46d7466cd3168da0a8ec8508de28fb/prebuilt/f1th_reel3d_race_brakes_lusail_20261130_v03.mp4",
+ "sha256": "a7de144149343763d5aa8146b0bc4784ffa289ffb2c5020b170703e67c86fe46",
+ "approved": "Michel, in chat, 30 Nov 2026: all 3D models approved",
+ "caption": [
+  "🛑 Who braked latest in the Qatar race? Into all 6 big stops: a Ferrari.",
+  "📍 Latest brake point, metres before the apex: T1 LEC 174 m, T4 HAM 123 m, T6 HAM 103 m, T7 LEC 125 m, T10 LEC 122 m, T16 HAM 128 m.",
+  "📐 Our measurement from OpenF1 car data (sampled about 4 times a second): the median of every clean race lap, top 4 teams. Each figure is good to a few metres: into Turns 10 and 16 the next car was within 1 m."
+ ]
+}

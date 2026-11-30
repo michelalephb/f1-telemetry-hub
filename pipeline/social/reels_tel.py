@@ -3122,6 +3122,36 @@ def _q_official(p) -> list[dict]:
     return out
 
 
+def prebuilt(p, name: str, video: Path, fetch=None) -> list[str] | None:
+    """A Reel that was rendered and frame checked outside this workflow (the 3D Reels, Three.js), then approved by
+    Michel as a file. The spec in prebuilt/<name>.json pins the file by commit and sha256, so what posts is exactly
+    what he saw, and names the Grand Prix it belongs to. Writes the video and returns the caption blocks; None when
+    the spec is for another Grand Prix or the file does not match."""
+    import hashlib
+    path = Path(__file__).parent / "prebuilt" / f"{name}.json"
+    if not path.exists():
+        log.warning("prebuilt %s: no spec", name)
+        return None
+    spec = json.loads(path.read_text())
+    if (spec["season"], spec["round"]) != (p.season, p.round):
+        log.warning("prebuilt %s is for %s round %s, not %s round %s", name, spec["season"], spec["round"], p.season, p.round)
+        return None
+    if fetch is None:
+        import requests
+
+        def fetch(url):
+            r = requests.get(url, timeout=120)
+            r.raise_for_status()
+            return r.content
+    data = fetch(spec["url"])
+    if hashlib.sha256(data).hexdigest() != spec["sha256"]:
+        log.error("prebuilt %s: the file does not match the approved sha256, nothing built", name)
+        return None
+    video.write_bytes(data)
+    log.info("prebuilt %s: %d bytes, sha256 matches", name, len(data))
+    return list(spec["caption"])
+
+
 def _cap(p, kind: str, *blocks) -> str:
     from .captions import FOOTER, clean, event_tag, paragraphs
     return clean(paragraphs(*blocks, FOOTER, TAGS.format(ev=event_tag(p.event))))
@@ -4095,6 +4125,11 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
         guess(p, lap, video, what)
         cap = _cap(p, kind, f"🕵️ Who is it? The {what}.", "👀 One speed trace, no names. Watch to the end for the answer.",
                    "💬 Comment your guess before the reveal!", "ℹ️ Lap time: official timing. Telemetry: OpenF1.")
+    elif kind.startswith("prebuilt_"):           # a Reel rendered outside the workflow (3D, Three.js): Michel approved this exact file
+        got = prebuilt(p, kind[len("prebuilt_"):], video)
+        if got is None:
+            return None
+        cap = _cap(p, kind, *got, "💬 Who was your favourite driver today?")
     else:
         return None
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-sseof", "-1", "-i", str(video), "-frames:v", "1", str(out / "cover.jpg")], check=True)

@@ -1,0 +1,13 @@
+{
+ "season": 2026,
+ "round": 22,
+ "url": "https://raw.githubusercontent.com/michelalephb/f1-telemetry-hub/c1d7d4a7af46d7466cd3168da0a8ec8508de28fb/prebuilt/f1th_reel3d_race_rus_lusail_20261130_v03.mp4",
+ "sha256": "bcd45ca13bcbbf135d62f5b6459abdda35c1c086c79e366272da96f1a99d63f6",
+ "approved": "Michel, in chat, 30 Nov 2026: all 3D models approved",
+ "caption": [
+  "🔍 Same car, same tyres: where did Russell lose time to Antonelli in the last stint in Qatar?",
+  "⏱️ Biggest losses on every lap: Turn 5 0.24 s, Turn 10 0.20 s, Turn 1 0.17 s. Flat out through Turns 12 and 13: nothing lost.",
+  "📐 Our measurement from OpenF1 car data: median time through each corner zone (250 m before the apex to 150 m after), laps 39 to 57, both cars on hard tyres fitted on laps 35 and 36. Neighbouring zones overlap, so the bars do not add up to the lap gap.",
+  "ℹ️ Russell's car was damaged by debris earlier in the race (Sky Sports, PlanetF1)."
+ ]
+}
