@@ -1,0 +1,12 @@
+{
+ "season": 2026,
+ "round": 22,
+ "url": "https://raw.githubusercontent.com/michelalephb/f1-telemetry-hub/c1d7d4a7af46d7466cd3168da0a8ec8508de28fb/prebuilt/f1th_reel3d_race_sectors_lusail_20261130_v03.mp4",
+ "sha256": "8e4de79f83dbb09e8170ac59f98b6b8d08dc44be6531e0dc91a5efb736d1b084",
+ "approved": "Michel, in chat, 30 Nov 2026: all 3D models approved",
+ "caption": [
+  "⏱️ The perfect Qatar race lap: 1:25.185. Nobody drove it.",
+  "🏁 Best sectors of the race: S1 ANT 31.185 s, S2 NOR 28.923 s, S3 ANT 25.077 s. Best real lap: ANT 1:25.407 on lap 37.",
+  "ℹ️ Sector and lap times: timing data via OpenF1. Norris set his sector 2 on his out lap, on new medium tyres."
+ ]
+}

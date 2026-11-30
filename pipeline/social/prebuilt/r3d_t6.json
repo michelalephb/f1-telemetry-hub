@@ -1,0 +1,12 @@
+{
+ "season": 2026,
+ "round": 22,
+ "url": "https://raw.githubusercontent.com/michelalephb/f1-telemetry-hub/c1d7d4a7af46d7466cd3168da0a8ec8508de28fb/prebuilt/f1th_reel3d_race_t6_lusail_20261130_v03.mp4",
+ "sha256": "b8c10ad406027af9cf47fde2b1f3403bf9a0d0a096c86e4583039a963f491640",
+ "approved": "Michel, in chat, 30 Nov 2026: all 3D models approved",
+ "caption": [
+  "🔬 Turn 6, the slowest corner in Lusail, dissected: brake, apex, exit.",
+  "🔴 Ferrari: brakes 107 m before the apex, apex 93 km/h, exit 170 km/h.\n🟠 McLaren: 108 m, 88 km/h, 178 km/h.\n🔵 Red Bull: 110 m, 90 km/h, 175 km/h.\n🩵 Mercedes: 112 m, 92 km/h, 176 km/h.",
+  "📐 Our measurement from OpenF1 car data (sampled about 4 times a second): team averages of each driver's median over every clean race lap. Exit speed is read 100 m after the apex."
+ ]
+}
