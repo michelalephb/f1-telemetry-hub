@@ -31,7 +31,7 @@ node studio/render/render.js studio/out/sample/scene.json studio/out/sample
 ```
 
 `--only brakes,duel` renders some templates; `--stills 40,200` writes PNG frames instead of a video (for checks).
-A 15 second Reel renders in about one minute on a GitHub runner without a graphics card.
+A 15 second Reel renders in one to two minutes on a GitHub runner without a graphics card (the four sample Reels: about 6 minutes).
 
 ## A new client
 
