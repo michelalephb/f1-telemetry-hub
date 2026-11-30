@@ -845,3 +845,14 @@ def test_midweek_history_reels_ask_who_you_back():
         assert "Tell us below" not in block, start
     s = clean("🛑 Who brakes latest? 2025 race.\n\n💬 Who are you backing this weekend?\n\n#F1 #RaceWeek")
     assert "backing this weekend" in s and "today" not in s
+
+
+def test_pedal_record_never_claims_the_circuit_record():
+    """pedal_record rides last year's fastest race lap, which is not always the circuit record
+    (Yas Marina 2025: LEC 1:26.725 against MAG 1:25.637 in 2024, formula1.com). It says "fastest lap" (30 Nov)."""
+    from pathlib import Path
+    src = (Path(__file__).parent.parent / "pipeline" / "social" / "reels_tel.py").read_text()
+    block = src[src.index('if kind == "pedal_record":'):]
+    block = block[:block.index("\n    elif ", 10)]
+    code = "\n".join(ln.split("#")[0] for ln in block.splitlines())
+    assert "lap record" not in code and "fastest lap" in code
