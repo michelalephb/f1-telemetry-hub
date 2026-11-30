@@ -828,3 +828,20 @@ def test_board_gap_tag_has_no_minus_sign():
     assert gap_tag(-0.06) == "\u21910.06" and gap_tag(0.16) == "+0.16"
     for g in (-0.004, -0.0, 0.0, 0.004, -1.5, 2.0):
         assert "-" not in gap_tag(g)
+
+
+def test_midweek_history_reels_ask_who_you_back():
+    """Braking and pedal Reels from last year's race and poles run Monday to Thursday: they ask who you back
+    this weekend, not who was your favourite driver "today" (#RaceWeek in the tags read as a session, 30 Nov)."""
+    import re
+    from pathlib import Path
+    from pipeline.social.captions import clean
+    src = (Path(__file__).parent.parent / "pipeline" / "social" / "reels_tel.py").read_text()
+    for start in ('if kind == "pedal_record":', 'elif kind in ("braker", "braker_fp2"):', 'elif kind in ("ghost", "pedal_pole"):',
+                  'elif kind in ("braker_z2", "braker_z3"):'):
+        block = src[src.index(start):]
+        block = block[:block.index("\n    elif ", 10)]
+        assert re.search(r"💬 Who are you backing this weekend\?", block), start
+        assert "Tell us below" not in block, start
+    s = clean("🛑 Who brakes latest? 2025 race.\n\n💬 Who are you backing this weekend?\n\n#F1 #RaceWeek")
+    assert "backing this weekend" in s and "today" not in s
