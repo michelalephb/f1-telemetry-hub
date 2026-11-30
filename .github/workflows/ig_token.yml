@@ -2,9 +2,8 @@ name: instagram token
 
 # Weekly: refresh the long lived Instagram token (stored in social_settings, service role only)
 # so posting never stops silently. Fails, and GitHub emails the owner, if the refresh is refused.
+# Michel, 30 Nov 2026: dispatched on Mondays by the one Instagram scheduled task, no schedule of its own.
 on:
-  schedule:
-    - cron: "13 9 * * 1"
   workflow_dispatch:
 
 permissions:

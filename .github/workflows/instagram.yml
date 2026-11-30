@@ -4,13 +4,9 @@ name: instagram
 # Runs after every "ingest latest" run. Posting is OFF until social_settings.enabled is true
 # (Supabase) and an Instagram token exists; until then every run is a dry run whose renders are
 # kept as a workflow artifact. Pushes to other branches always dry run São Paulo (round 20).
+# Michel, 30 Nov 2026: all Instagram activity runs from ONE scheduled task (Agent Binotto, one Reel every
+# 6 hours). No schedule, no run after ingest, no Supabase cron: this workflow only runs when dispatched.
 on:
-  workflow_run:
-    workflows: ["ingest latest"]
-    types: [completed]
-  schedule:
-    - cron: "41 17 * * 2"     # Tuesdays: off season rewind (does nothing while the season runs)
-    - cron: "4,19,34,49 * * * *"   # posting: 4 tries an hour, GitHub drops some scheduled runs; each hour posts once
   push:
     branches-ignore: [main]
     paths: ["pipeline/social/**", ".github/workflows/instagram.yml"]
