@@ -1,0 +1,13 @@
+{
+ "season": 2026,
+ "round": 22,
+ "url": "https://raw.githubusercontent.com/michelalephb/f1-telemetry-hub/b0feeb13bdd94c1bb87e551a2a8aad9095a337b0/prebuilt/f1th_reel3d_race_dissect_t1_t6_lusail_20261130_v05.mp4",
+ "sha256": "f5f0ad4224d64027efecc227ce8e5f67c351cf39c46a4898d03dbf91628febeb",
+ "approved": "Michel, in chat, 30 Nov 2026: \"Ok post it we will see\" (v05)",
+ "caption": [
+  "🛑 Braking latest does not mean quickest through. ANT, PIA and VER into Turn 1 and Turn 6, Qatar 2026 race.",
+  "Turn 1: PIA brakes latest, 179 m before the apex. ANT brakes 11 m earlier and is quickest through the corner, 0.04 s ahead of PIA.\n\nTurn 6: PIA brakes latest again, 109 m before the apex. VER brakes 2 m earlier, exits at 178 km/h and is quickest through, 0.08 s ahead of PIA.",
+  "ℹ️ Median of clean race laps. Telemetry: OpenF1. Corner time is measured from 250 m before to 150 m after the apex.",
+  "💬 Who are you backing this weekend?"
+ ]
+}
