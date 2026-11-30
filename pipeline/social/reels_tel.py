@@ -3182,7 +3182,7 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
         cap = _cap(p, kind, f"🎥 Inside the {name} race lap record: {drv(p.driver, p.colors)}, {p.ref_year}, {h[0]['fl_time']} on lap {h[0]['fl_lap']}",
                    "👀 Throttle, brake, gear and speed, live on the map, shown faster than real time.",
                    f"🏁 Top speed {p.stats['top_speed']} km/h, {p.stats['flat_pct']}% of the lap flat out.",
-                   "💾 Save it.\n💬 Where would you lift? Tell us below.")
+                   "💾 Save it.\n💬 Who are you backing this weekend?")
     elif kind in ("braker", "braker_fp2"):
         from .lapdata import zones
         z = max(zones(p), key=lambda z: z["entry"])
@@ -3203,7 +3203,7 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
         cap = _cap(p, kind, f"🛑 Who brakes latest {NICK.get(p.title, 'into the fastest braking zone')}? {year} {label}, every green lap.",
                    f"🥇 {drv(lead['code'], p.colors)} leads: brakes {lead['m']:.0f} m before the slowest point of the corner (±{lead['err']:.0f} m).",
                    "ℹ️ Median of each driver's green laps; the ± is the standard error. Telemetry: OpenF1.",
-                   "💬 Who did you expect at the top? Tell us below.")
+                   "💬 Who are you backing this weekend?" if kind == "braker" else "💬 Who was your favourite driver today?")
     elif kind in ("guess", "guess_fp2"):
         if kind == "guess":
             lap = lap_of(oc, p.season - 2, ck, "Race", rot)
@@ -3249,7 +3249,7 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
             fast = a if a["lap_s"] < b["lap_s"] else b
             cap = _cap(p, kind, f"👻 Two {name} poles on one map: {drv(a['code'], p.colors)} {a['year']} {a['official']} vs {drv(b['code'], p.colors)} {b['year']} {b['official']}.",
                        f"⏱️ {fast['code']} {fast['year']} quicker by {abs(a['lap_s'] - b['lap_s']):.3f} s (official pole times).",
-                       "💬 Which year would you take? Tell us below.")
+                       "💬 Who are you backing this weekend?")
         else:
             if not laps:
                 return None
@@ -3257,7 +3257,7 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
             pedal(p, lap, video, ["Inside the", f"{lap['year']} pole lap"], f"{lap['code']}, {lap['year']} qualifying, {lap['official']}")
             cap = _cap(p, kind, f"🎥 Inside the {lap['year']} {name} pole lap: {drv(lap['code'], p.colors)}, {lap['official']}.",
                        "👀 Throttle, brake, gear and speed on the map, shown faster than real time.",
-                       "💾 Save it.\n💬 Where is the lap won? Tell us below.")
+                       "💾 Save it.\n💬 Who are you backing this weekend?")
     elif kind == "pedal_q":
         res = _q_official(p)
         pole = res[0] if res else None
@@ -4112,7 +4112,7 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
         cap = _cap(p, kind, f"🛑 Who brakes latest into {zone['turn']}? {p.ref_year} race, every green lap.",
                    f"🥇 {drv(good[0]['code'], p.colors)} leads: brakes {good[0]['m']:.0f} m before the slowest point (±{good[0]['err']:.0f} m).",
                    "ℹ️ Median of each driver's green laps; the ± is the standard error. Telemetry: OpenF1.",
-                   "💬 Surprised? Tell us below.")
+                   "💬 Who are you backing this weekend?")
     elif kind == "teammates_race":
         from . import news
         st = news.standings(p.season)
