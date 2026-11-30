@@ -1,0 +1,44 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: InterX; src: url(Inter-ExtraLight.otf); font-weight: 200; }
+  @font-face { font-family: InterX; src: url(Inter-Light.otf); font-weight: 300; }
+  @font-face { font-family: InterX; src: url(Inter-Regular.otf); font-weight: 400; }
+  @font-face { font-family: InterX; src: url(Inter-SemiBold.otf); font-weight: 600; }
+  html, body { margin: 0; width: 1080px; height: 1920px; background: transparent; overflow: hidden; font-family: InterX; color: #F2F4F7; }
+  .k { font-size: 16px; font-weight: 600; letter-spacing: 0.2em; color: #00E5FF; text-transform: uppercase; }
+  .u { font-size: 0.42em; font-weight: 600; letter-spacing: 0.18em; color: #00E5FF; margin-left: 0.25em; }
+  .tag { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; opacity: 0; text-align: center;
+         padding: 0 4px 8px 4px; border-bottom: 1px solid #C9A96E; text-shadow: 0 2px 10px #05070B, 0 0 3px #05070B; }
+  .tag .t { font-size: 34px; font-weight: 300; line-height: 1.05; }
+  .tag .s { font-size: 22px; font-weight: 600; line-height: 1.2; }
+  .tag.big .t { font-size: 52px; font-weight: 200; }
+  #hud { position: absolute; left: 60px; width: 960px; text-align: center; }
+  .row { display: flex; align-items: center; height: 50px; }
+  .row .lab { width: 150px; text-align: left; }
+  .chip { display: inline-block; min-width: 50px; height: 34px; line-height: 34px; margin-right: 8px; border-radius: 4px; font-size: 18px;
+          font-weight: 600; text-align: center; color: #05070B; background: #1B2230; transition: none; }
+  .chip.off { color: #5D6573; }
+  .verd { font-size: 27px; font-weight: 300; text-align: left; }
+  .verd b { font-weight: 600; }
+  .big { font-size: 96px; font-weight: 200; line-height: 1; }
+  .mid { font-size: 44px; font-weight: 200; line-height: 1.15; }
+  .sm { font-size: 26px; font-weight: 300; margin-top: 8px; }
+  table.t { margin: 6px auto 0 auto; border-collapse: collapse; }
+  table.t td { font-size: 28px; font-weight: 300; padding: 1px 22px; text-align: right; line-height: 1.3; }
+  table.t td.c { font-weight: 600; text-align: left; }
+  table.t td.best { border-bottom: 1px solid #C9A96E; }
+  table.t th { padding: 0 22px 4px 22px; text-align: right; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="view"></div>
+<div id="hud"></div>
+<script type="module" src="race3d.js"></script>
+</body>
+</html>
