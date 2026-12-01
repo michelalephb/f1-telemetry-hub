@@ -68,3 +68,9 @@ def test_road_order_ignores_a_flicker():
     ham[8] = ver[8] + 1                                       # one bad sample at t = 4 s
     ev = road_order(grid, {"HAM": ham, "VER": ver})
     assert [e for e in ev if e["t"] > 0] == []
+
+
+def test_2021_last_lap_caption_note():
+    from pipeline.social.reels_tel import REPLAY_NOTES
+    n = REPLAY_NOTES[("YAS MARINA", 2021, "replayff1_2021_58_58")]
+    assert "1:26.618" in n and "1:29.330" in n and "2.256 s" in n and "-" not in n

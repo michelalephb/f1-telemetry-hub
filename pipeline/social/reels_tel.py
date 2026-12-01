@@ -2451,6 +2451,9 @@ REPLAY_LABELS = {                                # (GP key, season, kind) -> cod
 
 
 REPLAY_NOTES = {                                 # (GP key, season, kind) -> caption line where the tower (order on the road)
+    **{(k, 2021, "replayff1_2021_58_58"):            # Michel, 1 Dec: the 2021 last lap (FastF1 timing; FIA)
+       "🏆 The last lap of 2021: Verstappen passes Hamilton and takes the title. Lap 58: VER 1:26.618 on soft tyres, "
+       "HAM 1:29.330 on hard tyres (FastF1 timing). VER wins by 2.256 s." for k in ("YAS MARINA", "YAS ISLAND")},
     ("LUSAIL", 2023, "replay_57_57"):            # differs from the official result after penalties
         "ℹ️ The tower shows the order on the road at the flag. After track limits penalties the official result "
         "has Zhou 9th and Perez 10th (formula1.com).",
