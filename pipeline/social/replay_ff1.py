@@ -71,16 +71,29 @@ def after_flag(grid: np.ndarray, pg: np.ndarray, fin_t: float, laps_done: int, l
     return np.where(grid >= fin_t, laps_done * lap_len + 1.0 - min(fin_t, 9999.0) / 1e4, pg)
 
 
-def road_order(grid: np.ndarray, prog: dict[str, np.ndarray], every: float = 0.5) -> list[dict]:
-    """Tower events: the order on the road, emitted at t = 0 for everyone and then whenever a place changes."""
+def road_order(grid: np.ndarray, prog: dict[str, np.ndarray], every: float = 0.5, hold: float = 1.5) -> list[dict]:
+    """Tower events: the order on the road, emitted at t = 0 for everyone and then whenever a place changes.
+    A new order counts only once it has held for `hold` seconds (two cars side by side, or a position sample
+    that lands on the wrong part of the reference lap, would otherwise flick the tower); it is then dated
+    back to the moment it first appeared, so a pass shows when it happened."""
     out, last = [], {}
     step = max(1, int(round(every / max(1e-9, float(grid[1] - grid[0])))) if len(grid) > 1 else 1)
-    for i in list(range(0, len(grid), step)) + [len(grid) - 1]:
+    idx = list(range(0, len(grid), step))
+    if idx[-1] != len(grid) - 1:
+        idx.append(len(grid) - 1)
+    need = max(1, int(math.ceil(hold / every)))
+    cand, since, seen = None, None, 0
+    for n_, i in enumerate(idx):
         live = [(float(v[i]), c) for c, v in prog.items() if np.isfinite(v[i])]
-        for pos, (_, c) in enumerate(sorted(live, reverse=True), start=1):
-            if last.get(c) != pos:
-                out.append({"t": round(float(grid[i]), 2), "code": c, "pos": pos})
-                last[c] = pos
+        now = tuple(c for _, c in sorted(live, reverse=True))
+        if now != cand:
+            cand, since, seen = now, float(grid[i]), 0
+        seen += 1
+        if seen >= need or n_ == 0 or n_ == len(idx) - 1:
+            for pos, c in enumerate(cand, start=1):
+                if last.get(c) != pos:
+                    out.append({"t": round(since, 2), "code": c, "pos": pos})
+                    last[c] = pos
     return out
 
 

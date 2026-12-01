@@ -59,3 +59,12 @@ def test_after_flag_keeps_the_winner_ahead():
     ham = after_flag(grid, 57 * L + 880 + 20 * grid, 6.0, 58, L)          # 1 s later
     lapped = after_flag(grid, 56 * L + 950 + 20 * grid, 3.0, 57, L)       # a lap down, flagged first
     assert (ver[5:] > ham[5:]).all() and (ham > lapped).all()
+
+
+def test_road_order_ignores_a_flicker():
+    grid = np.arange(0.0, 10.0, 0.5)
+    ver = 1000 + 50 * grid
+    ham = 990 + 50 * grid
+    ham[8] = ver[8] + 1                                       # one bad sample at t = 4 s
+    ev = road_order(grid, {"HAM": ham, "VER": ver})
+    assert [e for e in ev if e["t"] > 0] == []
