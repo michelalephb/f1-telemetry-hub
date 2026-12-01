@@ -2422,6 +2422,8 @@ LAST_NAMES = {"VER": "Verstappen", "ANT": "Antonelli", "RUS": "Russell", "LEC": 
               "ALB": "Albon", "COL": "Colapinto", "LIN": "Lindblad", "BOR": "Bortoleto", "HUL": "Hulkenberg",
               "BEA": "Bearman", "OCO": "Ocon", "LAW": "Lawson", "STR": "Stroll", "BOT": "Bottas", "PER": "Perez"}
 REPLAY_HOOKS = {                                 # (GP key, season, kind) -> two hook lines, anticipation (Qatar 2026 week)
+    ("YAS MARINA", 2021, "replayff1_2021_58_58"): ["One lap.", "One title."],     # Michel, 1 Dec: the 2021 last lap
+    ("YAS ISLAND", 2021, "replayff1_2021_58_58"): ["One lap.", "One title."],
     ("LUSAIL", 2024, "replay_1_1"): ["Russell on pole.", "Watch turn 1."],
     ("LUSAIL", 2025, "replay_7_8"): ["Lap 7. Safety car.", "Everyone pits. Except McLaren."],
     ("LUSAIL", 2025, "replay_55_57"): ["Three laps to go.", "Can anyone catch him?"],
@@ -2434,7 +2436,10 @@ REPLAY_HOOKS = {                                 # (GP key, season, kind) -> two
     ("LUSAIL", 2026, "replay_34_35"): ["Lap 34. Russell leads.", "Antonelli is right behind."],
     ("LUSAIL", 2026, "replay_1_1"): ["Russell on pole.", "Lights out."],
 }
+REPLAY_SPEED = {(k, 2021, "replayff1_2021_58_58"): 2.0 for k in ("YAS MARINA", "YAS ISLAND")}   # (GP key, season, kind) -> speed (default 3x)
 REPLAY_LABELS = {                                # (GP key, season, kind) -> codes labelled on the map
+    ("YAS MARINA", 2021, "replayff1_2021_58_58"): ["VER", "HAM"],
+    ("YAS ISLAND", 2021, "replayff1_2021_58_58"): ["VER", "HAM"],
     ("LUSAIL", 2024, "replay_1_1"): ["RUS", "VER", "NOR"],
     ("LUSAIL", 2025, "replay_7_8"): ["PIA", "NOR", "VER"],
     ("LUSAIL", 2025, "replay_55_57"): ["VER", "PIA", "SAI"],
@@ -3804,6 +3809,28 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
                    # content, a replay of an earlier edition is race week prep
                    "💬 Who was your favourite driver today?" if p.season >= datetime.now(timezone.utc).year
                    else "💬 Who are you backing this weekend?")
+    elif kind.startswith("replayff1_"):          # race replay of an edition before OpenF1, from FastF1 (Michel, 1 Dec)
+        from . import reels_cam
+        from .replay_ff1 import replay_data_ff1
+        _, yr_, lf, lt_ = kind.split("_")         # replayff1_2021_58_58: Abu Dhabi 2021, lap 58
+        yr_, lf, lt_ = int(yr_), int(lf), int(lt_)
+        try:
+            RD, ref, facts = replay_data_ff1(yr_, p.event, lf, lt_, rot)
+        except Exception as e:
+            log.warning("%s: data not in: %s", kind, e)
+            return None
+        log.info("REPLAYFF1_FACTS " + json.dumps(facts, default=str, separators=(",", ":")))
+        log.info("REPLAY_JSON " + json.dumps({"D": RD, "ref": ref}, separators=(",", ":")))
+        key = (p.title, yr_, kind)
+        hook = REPLAY_HOOKS.get(key, [f"{name} {yr_}", f"laps {lf} to {lt_}, every car"])
+        sub_ = f"{name} {yr_} race, " + (f"lap {lf}" if lf == lt_ else f"laps {lf} to {lt_}")
+        reels_cam.race_replay(p, ref, RD, video, hook, sub_, speedup=REPLAY_SPEED.get(key, 3.0), label=REPLAY_LABELS.get(key),
+                              src="Positions: F1 live timing via FastF1. Tower: order on the road")
+        cap = _cap(p, kind, f"🎬 {name} {yr_} race, " + (f"lap {lf}" if lf == lt_ else f"laps {lf} to {lt_}") +
+                   ", every car on the map, with the order on the road.",
+                   REPLAY_NOTES.get(key, ""),
+                   "📐 Positions: F1 live timing position data via FastF1, shown faster than real time.",
+                   "💬 Who are you backing this weekend?")
     elif kind.startswith("story_spec_"):         # narrated story Reel written by Agent Binotto from checked sources
         from . import story_reel
         spec = json.loads((Path(__file__).parent / "stories" / f"{kind[len('story_spec_'):]}.json").read_text())
