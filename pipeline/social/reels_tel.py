@@ -2436,10 +2436,24 @@ REPLAY_HOOKS = {                                 # (GP key, season, kind) -> two
     ("LUSAIL", 2026, "replay_34_35"): ["Lap 34. Russell leads.", "Antonelli is right behind."],
     ("LUSAIL", 2026, "replay_1_1"): ["Russell on pole.", "Lights out."],
 }
+REPLAY_HOOKS.update({(k, 2021, "replayff1_2021_57_58"): ["Safety car in.", "One lap for the title."]
+                     for k in ("YAS MARINA", "YAS ISLAND")})   # Michel, 1 Dec: v1 had no safety car story ("sloppy")
 REPLAY_SPEED = {(k, 2021, "replayff1_2021_58_58"): 2.0 for k in ("YAS MARINA", "YAS ISLAND")}   # (GP key, season, kind) -> speed (default 3x)
+# speed changes along the replay: (from, speed); "green" = the restart. Under the safety car 6x, racing 2x
+REPLAY_SPEEDS = {(k, 2021, "replayff1_2021_57_58"): [(0.0, 6.0), ("green", 2.0)] for k in ("YAS MARINA", "YAS ISLAND")}
+# race control story banners (replay_ff1.story_notes) and the tyre line under the banner; checked against the FIA
+# report on the final laps (motorsport.com, "In full: the FIA report") and FastF1 pit laps
+REPLAY_STORY = {(k, 2021, "replayff1_2021_57_58"): {
+    "intro": ("SAFETY CAR SINCE LAP 53", "VER PITTED FOR SOFTS, HAM STAYED OUT ON HARDS"),
+    "pass": ("VER", "HAM", "VER PASSES HAM AT TURN 5", "LAST LAP"),
+    "finish": ("VER WINS BY 2.256 S", "AND TAKES THE 2021 TITLE"),
+    "tyres": [("VER SOFT, PIT STOP LAP 53", "#FF3333"), ("HAM HARD, PIT STOP LAP 14", "#FFFFFF")],
+    "check_pits": {"VER": 53, "HAM": 14}} for k in ("YAS MARINA", "YAS ISLAND")}
 REPLAY_LABELS = {                                # (GP key, season, kind) -> codes labelled on the map
     ("YAS MARINA", 2021, "replayff1_2021_58_58"): ["VER", "HAM"],
     ("YAS ISLAND", 2021, "replayff1_2021_58_58"): ["VER", "HAM"],
+    ("YAS MARINA", 2021, "replayff1_2021_57_58"): ["VER", "HAM"],
+    ("YAS ISLAND", 2021, "replayff1_2021_57_58"): ["VER", "HAM"],
     ("LUSAIL", 2024, "replay_1_1"): ["RUS", "VER", "NOR"],
     ("LUSAIL", 2025, "replay_7_8"): ["PIA", "NOR", "VER"],
     ("LUSAIL", 2025, "replay_55_57"): ["VER", "PIA", "SAI"],
@@ -2454,6 +2468,12 @@ REPLAY_NOTES = {                                 # (GP key, season, kind) -> cap
     **{(k, 2021, "replayff1_2021_58_58"):            # Michel, 1 Dec: the 2021 last lap (FastF1 timing; FIA)
        "🏆 The last lap of 2021: Verstappen passes Hamilton and takes the title. Lap 58: VER 1:26.618 on soft tyres, "
        "HAM 1:29.330 on hard tyres (FastF1 timing). VER wins by 2.256 s." for k in ("YAS MARINA", "YAS ISLAND")},
+    **{(k, 2021, "replayff1_2021_57_58"):            # Michel, 1 Dec: the safety car story (FIA report; FastF1 timing)
+       "🟡 Lap 53: safety car. Verstappen pitted for soft tyres, Hamilton stayed out on hard tyres fitted on lap 14. "
+       "Lap 57: race control let the 5 lapped cars between them through (NOR, ALO, OCO, LEC, VET) and brought the "
+       "safety car in at the end of the lap. Lap 58, the last lap: Verstappen passes Hamilton at Turn 5. "
+       "Lap 58: VER 1:26.618 on soft tyres, HAM 1:29.330 on hard tyres (FastF1 timing). VER wins by 2.256 s and the "
+       "result stood (FIA)." for k in ("YAS MARINA", "YAS ISLAND")},
     ("LUSAIL", 2023, "replay_57_57"):            # differs from the official result after penalties
         "ℹ️ The tower shows the order on the road at the flag. After track limits penalties the official result "
         "has Zhou 9th and Perez 10th (formula1.com).",
@@ -3827,8 +3847,24 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
         key = (p.title, yr_, kind)
         hook = REPLAY_HOOKS.get(key, [f"{name} {yr_}", f"laps {lf} to {lt_}, every car"])
         sub_ = f"{name} {yr_} race, " + (f"lap {lf}" if lf == lt_ else f"laps {lf} to {lt_}")
+        story = REPLAY_STORY.get(key)
+        notes = speeds = None
+        if story:
+            from .replay_ff1 import story_notes
+            for c_, lap_ in story.get("check_pits", {}).items():    # the tyre line must match the timing data
+                if lap_ not in facts["pit_laps"].get(c_, []):
+                    log.warning("%s: %s pit laps %s do not include lap %s", kind, c_, facts["pit_laps"].get(c_), lap_)
+                    return None
+            notes = story_notes(RD, story)
+            log.info("REPLAY_NOTES_JSON " + json.dumps(notes, separators=(",", ":")))
+            green = next((e["t"] for e in notes if e["head"] == "GREEN FLAG"), None)
+            if any(q[0] == "green" for q in REPLAY_SPEEDS.get(key, [])) and green is None:
+                log.warning("%s: no restart found in the window", kind)
+                return None
+            speeds = [(max(0.0, green - 4.0) if q[0] == "green" else q[0], q[1]) for q in REPLAY_SPEEDS.get(key, [])] or None
         reels_cam.race_replay(p, ref, RD, video, hook, sub_, speedup=REPLAY_SPEED.get(key, 3.0), label=REPLAY_LABELS.get(key),
-                              src="Positions: F1 live timing via FastF1. Tower: order on the road")
+                              src="Positions: F1 live timing via FastF1. Tower: order on the road", speeds=speeds,
+                              notes=notes, tyres=(story or {}).get("tyres"))
         cap = _cap(p, kind, f"🎬 {name} {yr_} race, " + (f"lap {lf}" if lf == lt_ else f"laps {lf} to {lt_}") +
                    ", every car on the map, with the order on the road.",
                    REPLAY_NOTES.get(key, ""),

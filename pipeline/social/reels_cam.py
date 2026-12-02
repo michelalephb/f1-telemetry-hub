@@ -313,8 +313,27 @@ def ghost_years(p, laps: list[dict], out: Path, hook: list[str], sub: str, speed
     return r_.close()
 
 
+def replay_frames(T: float, speeds: list[tuple[float, float]], fps: int, notes: list[dict] | None = None,
+                  freeze: float = 0.0) -> list[float]:
+    """Replay clock time of every frame. speeds = [(from t, speedup), ...] in race seconds, first from 0. At each
+    banner in notes (except one at t = 0) the replay holds still for `freeze` seconds so the banner can be read."""
+    sp = sorted(speeds)
+    holds = sorted({round(e["t"], 2) for e in (notes or []) if e["t"] > 0}) if freeze > 0 else []
+    out, tt, hi = [], 0.0, 0
+    while tt < T - 1e-6:
+        while hi < len(holds) and holds[hi] <= tt:
+            out += [holds[hi]] * int(round(freeze * fps))
+            hi += 1
+        out.append(tt)
+        k = max([s for s in sp if s[0] <= tt] or [sp[0]])
+        tt += k[1] / fps
+    out.append(T)
+    return out
+
+
 def race_replay(p, ref: dict, D: dict, out: Path, hook: list[str], sub: str, speedup: float = 3.0, label: list[str] | None = None,
-                src: str = "Positions: OpenF1 location and timing data") -> Path:
+                src: str = "Positions: OpenF1 location and timing data", speeds: list[tuple[float, float]] | None = None,
+                notes: list[dict] | None = None, tyres: list[tuple[str, str]] | None = None, freeze: float = 1.4) -> Path:
     """Race replay (Michel, 23 Nov): every car as a dot in team colour on the track map, a race clock, the lap
     counter, a live P1 to P10 tower from official timing positions, PIT tags from pit timing and a SAFETY CAR
     banner from race control. Shown faster than real time; the speed is on screen."""
@@ -328,7 +347,8 @@ def race_replay(p, ref: dict, D: dict, out: Path, hook: list[str], sub: str, spe
     if len(hook) > 1:
         c.text(0.5, 0.800, hook[1], 46, color=P.GOLD, weight=300)
     c.text(0.5, 0.772, sub.upper(), 14, color=P.CYAN, weight=600, track=True)
-    ax = c.fig.add_axes([0.04, 0.395, 0.92, 0.36])
+    story = bool(notes)                          # race control story banners: two lines above a shorter map
+    ax = c.fig.add_axes([0.04, 0.395, 0.92, 0.285 if story else 0.36])
     ax.set_aspect("equal"), ax.axis("off")
     allx = np.concatenate([np.asarray(v["x"], float) for v in cars.values()] + [X])
     ally = np.concatenate([np.asarray(v["y"], float) for v in cars.values()] + [Y])
@@ -343,8 +363,13 @@ def race_replay(p, ref: dict, D: dict, out: Path, hook: list[str], sub: str, spe
             tags[code] = ax.text(0, 0, code, fontsize=13, color=v["color"], family=P.FONT, weight=600, zorder=9)
     lap_t = c.text(0.08, 0.372, "", 22, color=P.TEXT, weight=300, ha="left")
     clk = c.text(0.92, 0.372, "", 22, color=P.TEXT, weight=200, ha="right")
-    c.text(0.5, 0.372, f"{speedup:g}X SPEED", 11, color=P.MUTED, weight=600, track=True)
+    speeds = speeds or [(0.0, speedup)]
+    spd = c.text(0.5, 0.372, f"{speeds[0][1]:g}X SPEED", 11, color=P.MUTED, weight=600, track=True)
     sc = c.text(0.5, 0.745, "", 16, color=P.GOLD, weight=600, track=True)
+    sc2 = c.text(0.5, 0.722, "", 13, color=P.TEXT, weight=300, track=True) if story else None
+    if tyres:                                    # e.g. [("VER SOFT, FITTED LAP 53", "#FF3333"), ...] under the map
+        for k_, (txt, colr) in enumerate(tyres):
+            c.text(0.27 + 0.46 * k_ if len(tyres) == 2 else 0.5, 0.697, txt, 11, color=colr, weight=600, track=True)
     tower = []
     for j in range(10):
         col, row = j // 5, j % 5
@@ -362,11 +387,12 @@ def race_replay(p, ref: dict, D: dict, out: Path, hook: list[str], sub: str, spe
     ys = {k: np.asarray(v["y"], float) for k, v in cars.items()}
     r_ = Reel(out)
     T = t[-1]
-    n = int(T / speedup * FPS)
+    frames = replay_frames(T, speeds, FPS, notes, freeze)
+    frames += [T] * int(2.5 * FPS)
+    notes_ = sorted(notes or [], key=lambda e: e["t"])
     pos = {}
     oi = 0
-    for f in range(n + int(2.5 * FPS)):
-        tt = min(T, T * f / n)
+    for tt in frames:
         i = int(min(np.searchsorted(t, tt), len(t) - 1))
         for code in cars:
             if np.isnan(xs[code][i]):
@@ -388,7 +414,12 @@ def race_replay(p, ref: dict, D: dict, out: Path, hook: list[str], sub: str, spe
         lap_now = max([e["lap"] for e in laps_at if e["t"] <= tt] or [D.get("lap_from", 1)])
         lap_t.set_text(f"LAP {lap_now} / {D['n_laps']}")
         clk.set_text(_clock(D.get("clock0", 0.0) + tt))
-        sc.set_text("SAFETY CAR" if any(a <= tt <= b for a, b in scw) else "")
+        if story:
+            cur = [e for e in notes_ if e["t"] <= tt]
+            sc.set_text(cur[-1]["head"] if cur else ""), sc2.set_text(cur[-1].get("sub", "") if cur else "")
+        else:
+            sc.set_text("SAFETY CAR" if any(a <= tt <= b for a, b in scw) else "")
+        spd.set_text(f"{max([q for q in speeds if q[0] <= tt] or [speeds[0]])[1]:g}X SPEED")
         r_.add(c.fig)
     plt.close(c.fig)
     return r_.close()
