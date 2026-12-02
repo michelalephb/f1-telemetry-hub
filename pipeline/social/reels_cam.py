@@ -360,7 +360,10 @@ def race_replay(p, ref: dict, D: dict, out: Path, hook: list[str], sub: str, spe
     for k, (code, v) in enumerate(cars.items()):
         dots[code] = ax.plot([], [], "o", ms=13 if code in label else 10, color=v["color"], mec="#05070A", mew=1.5, zorder=5)[0]
         if code in label:
-            tags[code] = ax.text(0, 0, code, fontsize=13, color=v["color"], family=P.FONT, weight=600, zorder=9)
+            side = 1 if len(tags) % 2 == 0 else -1     # labels alternate up right and down left: two cars side by side stay readable
+            tags[code] = ax.text(0, 0, code, fontsize=13, color=v["color"], family=P.FONT, weight=600, zorder=9,
+                                 ha="left" if side > 0 else "right", va="bottom" if side > 0 else "top")
+            tags[code].side = side
     lap_t = c.text(0.08, 0.372, "", 22, color=P.TEXT, weight=300, ha="left")
     clk = c.text(0.92, 0.372, "", 22, color=P.TEXT, weight=200, ha="right")
     speeds = speeds or [(0.0, speedup)]
@@ -400,7 +403,8 @@ def race_replay(p, ref: dict, D: dict, out: Path, hook: list[str], sub: str, spe
                 continue
             dots[code].set_data([xs[code][i]], [ys[code][i]])
             if code in tags:
-                tags[code].set_position((xs[code][i] + pad * 0.25, ys[code][i] + pad * 0.25))
+                sd = tags[code].side
+                tags[code].set_position((xs[code][i] + sd * pad * 0.25, ys[code][i] + sd * pad * 0.25))
         while oi < len(order) and order[oi]["t"] <= tt:
             pos[order[oi]["code"]] = order[oi]["pos"]
             oi += 1

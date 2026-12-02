@@ -107,7 +107,7 @@ def test_story_notes_order_restart_pass_finish():
     assert [(e["t"], e["head"]) for e in ev] == [(0.0, "SAFETY CAR SINCE LAP 53"), (40.0, "LAPPED CARS MAY OVERTAKE"),
                                                 (60.0, "SAFETY CAR IN THIS LAP"), (120.0, "GREEN FLAG"),
                                                 (140.5, "VER PASSES HAM AT TURN 5"), (210.0, "VER WINS BY 2.256 S")]
-    assert ev[3]["sub"] == "LAST LAP, RACING AGAIN"
+    assert ev[3]["sub"] == "SAFETY CAR IN THE PITS. LAST LAP"
 
 
 def test_replay_frames_change_speed_and_hold_banners():
@@ -127,3 +127,13 @@ def test_2021_safety_car_caption_and_story():
     st = REPLAY_STORY[key]
     words = [st["intro"], st["finish"], st["pass"][2:]] + [(t, "") for t, _ in st["tyres"]]
     assert not any("-" in w for pair in words for w in pair)
+
+
+def test_lapped_cars_by_number_get_their_codes():
+    from pipeline.social.replay_ff1 import rc_banner, rc_codes
+    num2code = {"4": "NOR", "14": "ALO", "31": "OCO", "16": "LEC", "5": "VET", "33": "VER", "44": "HAM"}
+    msg = "LAPPED CARS 4 (NOR) - 14 - 31 - 16 - 5 TO OVERTAKE SAFETY CAR"
+    codes = rc_codes(msg, num2code)
+    assert codes == ["NOR", "ALO", "OCO", "LEC", "VET"]
+    assert rc_banner(msg, 57, 58, codes)[1] == "NOR ALO OCO LEC VET GO THROUGH"
+    assert rc_codes("WAVED BLUE FLAG FOR CAR 18 (STR) TIMED AT 18:32:11", num2code) == []
