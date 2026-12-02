@@ -97,6 +97,28 @@ def road_order(grid: np.ndarray, prog: dict[str, np.ndarray], every: float = 0.5
     return out
 
 
+def sc_windows(rc: list[dict], lap_starts: list[float], T: float) -> list[tuple[float, float]]:
+    """Safety car windows on the replay clock, clipped to [0, T]. A safety car deployed before the window is out
+    from t = 0. "SAFETY CAR IN THIS LAP" means the car stays out to the end of that lap: the window closes at the
+    leader's next lap start (the restart), not at the message. A "TRACK CLEAR" with no "IN THIS LAP" before it
+    closes the window at the message."""
+    out, on, coming_in = [], None, False
+    for m in sorted(rc, key=lambda m: m["t"]):
+        msg = m["msg"]
+        if "SAFETY CAR DEPLOYED" in msg and "VIRTUAL" not in msg:
+            on, coming_in = m["t"], False
+        elif on is not None and "SAFETY CAR IN THIS LAP" in msg:
+            nxt = [s for s in lap_starts if s > m["t"]]
+            out.append((on, nxt[0] if nxt else m["t"]))
+            on, coming_in = None, True
+        elif on is not None and "TRACK CLEAR" in msg and not coming_in:
+            out.append((on, m["t"]))
+            on = None
+    if on is not None:
+        out.append((on, T))
+    return [(round(max(a, 0.0), 2), round(min(b, T), 2)) for a, b in out if b >= 0 and a <= T]
+
+
 def replay_data_ff1(year: int, event: str, lap_from: int, lap_to: int, rot: float, dt: float = 0.33) -> tuple[dict, dict, dict]:
     """(D, ref, facts): D as reels_tel.replay_data, ref = {x, y, dist} of the fastest lap, facts = lap times and
     results of the window for the caption check."""
@@ -171,24 +193,25 @@ def replay_data_ff1(year: int, event: str, lap_from: int, lap_to: int, rot: floa
         tr = sec(r["PitInTime"]) - t0
         if 0 <= tr <= T:
             pits.append({"t": round(tr, 2), "code": r["Driver"], "dur": 25.0, "lap": int(r["LapNumber"])})
-    sc, on = [], None
-    rcm = ss.race_control_messages
-    for _, r in rcm.sort_values("Time").iterrows():
-        msg = str(r.get("Message") or "").upper()
-        tr = (pd.Timestamp(r["Time"]) - ss.t0_date).total_seconds() - t0 if pd.notna(r["Time"]) else float("nan")
-        if "SAFETY CAR DEPLOYED" in msg and "VIRTUAL" not in msg:
-            on = tr
-        elif on is not None and ("SAFETY CAR IN THIS LAP" in msg or "TRACK CLEAR" in msg):
-            sc.append((round(max(on, 0.0), 2), round(min(tr, T), 2)))
-            on = None
-    sc = [w for w in sc if w[1] >= 0 and w[0] <= T]
     lead_laps = []
     for L in range(max(2, lap_from), min(lap_to, n_laps) + 1):
         s_ = laps[laps["LapNumber"] == L]["LapStartTime"].dropna()
         if len(s_):
             lead_laps.append({"t": round(sec(s_.min()) - t0, 2), "lap": L})
+    all_starts = sorted(sec(v) - t0 for v in laps.groupby("LapNumber")["LapStartTime"].min().dropna())
+    rc_all = []
+    for _, r in ss.race_control_messages.sort_values("Time").iterrows():
+        if pd.notna(r["Time"]):
+            lap_ = r.get("Lap")
+            rc_all.append({"t": round((pd.Timestamp(r["Time"]) - ss.t0_date).total_seconds() - t0, 2),
+                           "lap": int(lap_) if pd.notna(lap_) else None, "msg": str(r.get("Message") or "").upper()})
+    sc = sc_windows(rc_all, all_starts, T)
+    rc = [m for m in rc_all if 0 <= m["t"] <= T]
+    flag = laps[laps["LapNumber"] == n_laps]["Time"].dropna()
+    flag_t = round(sec(flag.min()) - t0, 2) if lap_to >= n_laps and len(flag) else None
     D = {"t": grid.round(2).tolist(), "cars": cars, "order": order, "pits": pits, "sc": sc, "laps": lead_laps,
-         "lap_from": lap_from, "n_laps": n_laps, "clock0": round(t0 - t_start, 2), "pole": None}
+         "lap_from": lap_from, "n_laps": n_laps, "clock0": round(t0 - t_start, 2), "pole": None,
+         "rc": rc, "flag_t": flag_t}
     ref = {"x": rx.tolist(), "y": ry.tolist(), "dist": rd.tolist()}
     win = laps[(laps["LapNumber"] >= lap_from) & (laps["LapNumber"] <= lap_to)]
     facts = {"laps": [{"code": r["Driver"], "lap": int(r["LapNumber"]), "lap_s": sec(r["LapTime"]),
@@ -196,5 +219,60 @@ def replay_data_ff1(year: int, event: str, lap_from: int, lap_to: int, rot: floa
                       for _, r in win.iterrows()],
              "result": [{"pos": r["Position"], "code": r["Abbreviation"], "team": str(r["TeamName"]), "time": str(r.get("Time") or ""),
                          "status": str(r.get("Status") or "")} for _, r in res.iterrows()],
-             "fastest": {"code": fl["Driver"], "lap": int(fl["LapNumber"]), "lap_s": sec(fl["LapTime"])}}
+             "fastest": {"code": fl["Driver"], "lap": int(fl["LapNumber"]), "lap_s": sec(fl["LapTime"])},
+             # the story around the window, for the caption check: every race control message of the window and
+             # the laps before it, each driver's pit laps (PitInTime) and the safety car windows on the replay clock
+             "rc": [m for m in rc_all if m["t"] <= T and (m["lap"] or 0) >= lap_from - 6],
+             "pit_laps": {c_: sorted(int(v) for v in laps[(laps["Driver"] == c_) & laps["PitInTime"].notna()]["LapNumber"])
+                          for c_ in num2code.values()},
+             "sc": sc, "flag_t": flag_t, "lap_starts": lead_laps}
     return D, ref, facts
+
+
+def rc_banner(msg: str, lap: int | None, n_laps: int) -> tuple[str, str] | None:
+    """Short on screen banner (head, sub) for the race control messages that tell a safety car story, or None.
+    Car codes come from the message itself, e.g. "LAPPED CARS 4 (NOR) - 14 (ALO) ... TO OVERTAKE SAFETY CAR"."""
+    import re
+    m = msg.upper()
+    if "LAPPED CARS" in m and "NOT" in m:
+        return "LAPPED CARS STAY IN PLACE", "RACE CONTROL MESSAGE"
+    if "LAPPED CARS" in m and "OVERTAKE" in m:
+        codes = re.findall(r"\(([A-Z]{3})\)", m)
+        return "LAPPED CARS MAY OVERTAKE", (" ".join(codes) + " GO THROUGH") if codes else "RACE CONTROL MESSAGE"
+    if "SAFETY CAR IN THIS LAP" in m:
+        left = n_laps - lap if lap else None
+        return "SAFETY CAR IN THIS LAP", "ONE RACING LAP LEFT" if left == 1 else (f"RESTART ON LAP {lap + 1}" if lap else "")
+    if "SAFETY CAR DEPLOYED" in m and "VIRTUAL" not in m:
+        return "SAFETY CAR", f"LAP {lap}" if lap else ""
+    return None
+
+
+def story_notes(D: dict, story: dict) -> list[dict]:
+    """Banner events {t, head, sub} for a replay: story["intro"] at t = 0, the race control messages of the window
+    (rc_banner), GREEN FLAG at each restart (the end of a safety car window that falls on a lap start), the pass
+    story["pass"] = (a, b, head, sub) at the first moment after the last restart when a is ahead of b in the
+    order, and story["finish"] at the chequered flag."""
+    T = D["t"][-1]
+    ev = [{"t": 0.0, "head": story["intro"][0], "sub": story["intro"][1]}] if story.get("intro") else []
+    for m in D.get("rc", []):
+        b = rc_banner(m["msg"], m.get("lap"), D["n_laps"])
+        if b and 0 < m["t"] <= T:
+            ev.append({"t": m["t"], "head": b[0], "sub": b[1]})
+    starts = {round(e["t"], 2): e["lap"] for e in D.get("laps", [])}
+    restart = None
+    for _, b in D.get("sc", []):
+        if b < T and round(b, 2) in starts:
+            L = starts[round(b, 2)]
+            restart = b
+            ev.append({"t": b, "head": "GREEN FLAG", "sub": "LAST LAP, RACING AGAIN" if L == D["n_laps"] else f"LAP {L}, RACING AGAIN"})
+    if story.get("pass"):
+        a, bb, head, sub = story["pass"]
+        pos = {}
+        for e in sorted(D["order"], key=lambda e: e["t"]):
+            pos[e["code"]] = e["pos"]
+            if e["t"] > (restart or 0) and a in pos and bb in pos and pos[a] < pos[bb]:
+                ev.append({"t": e["t"], "head": head, "sub": sub})
+                break
+    if story.get("finish") and D.get("flag_t") is not None:
+        ev.append({"t": D["flag_t"], "head": story["finish"][0], "sub": story["finish"][1]})
+    return sorted(ev, key=lambda e: e["t"])

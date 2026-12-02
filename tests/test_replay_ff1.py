@@ -74,3 +74,56 @@ def test_2021_last_lap_caption_note():
     from pipeline.social.reels_tel import REPLAY_NOTES
     n = REPLAY_NOTES[("YAS MARINA", 2021, "replayff1_2021_58_58")]
     assert "1:26.618" in n and "1:29.330" in n and "2.256 s" in n and "-" not in n
+
+
+def test_sc_window_runs_to_the_restart_not_the_message():
+    from pipeline.social.replay_ff1 import sc_windows
+    rc = [{"t": -300.0, "lap": 53, "msg": "SAFETY CAR DEPLOYED"},
+          {"t": 40.0, "lap": 57, "msg": "LAPPED CARS 4 (NOR) - 14 (ALO) TO OVERTAKE SAFETY CAR"},
+          {"t": 60.0, "lap": 57, "msg": "SAFETY CAR IN THIS LAP"},
+          {"t": 125.0, "lap": 58, "msg": "TRACK CLEAR"}]
+    assert sc_windows(rc, [-500.0, 0.0, 120.0], 220.0) == [(0.0, 120.0)]
+
+
+def test_rc_banners_name_the_cars_and_the_last_lap():
+    from pipeline.social.replay_ff1 import rc_banner
+    h, sub = rc_banner("LAPPED CARS 4 (NOR) - 14 (ALO) - 31 (OCO) - 16 (LEC) - 5 (VET) TO OVERTAKE SAFETY CAR", 57, 58)
+    assert h == "LAPPED CARS MAY OVERTAKE" and sub == "NOR ALO OCO LEC VET GO THROUGH"
+    assert rc_banner("LAPPED CARS WILL NOT BE ALLOWED TO OVERTAKE", 56, 58)[0] == "LAPPED CARS STAY IN PLACE"
+    assert rc_banner("SAFETY CAR IN THIS LAP", 57, 58) == ("SAFETY CAR IN THIS LAP", "ONE RACING LAP LEFT")
+    assert rc_banner("TRACK CLEAR", 58, 58) is None
+
+
+def test_story_notes_order_restart_pass_finish():
+    from pipeline.social.replay_ff1 import story_notes
+    D = {"t": [0.0, 100.0, 220.0], "n_laps": 58, "laps": [{"t": 0.0, "lap": 57}, {"t": 120.0, "lap": 58}],
+         "sc": [(0.0, 120.0)], "flag_t": 210.0,
+         "rc": [{"t": 40.0, "lap": 57, "msg": "LAPPED CARS 4 (NOR) TO OVERTAKE SAFETY CAR"},
+                {"t": 60.0, "lap": 57, "msg": "SAFETY CAR IN THIS LAP"}],
+         "order": [{"t": 0.0, "code": "HAM", "pos": 1}, {"t": 0.0, "code": "VER", "pos": 2},
+                   {"t": 140.5, "code": "VER", "pos": 1}, {"t": 140.5, "code": "HAM", "pos": 2}]}
+    ev = story_notes(D, {"intro": ("SAFETY CAR SINCE LAP 53", "x"), "pass": ("VER", "HAM", "VER PASSES HAM AT TURN 5", "LAST LAP"),
+                         "finish": ("VER WINS BY 2.256 S", "y")})
+    assert [(e["t"], e["head"]) for e in ev] == [(0.0, "SAFETY CAR SINCE LAP 53"), (40.0, "LAPPED CARS MAY OVERTAKE"),
+                                                (60.0, "SAFETY CAR IN THIS LAP"), (120.0, "GREEN FLAG"),
+                                                (140.5, "VER PASSES HAM AT TURN 5"), (210.0, "VER WINS BY 2.256 S")]
+    assert ev[3]["sub"] == "LAST LAP, RACING AGAIN"
+
+
+def test_replay_frames_change_speed_and_hold_banners():
+    from pipeline.social.reels_cam import replay_frames
+    f = replay_frames(100.0, [(0.0, 6.0), (60.0, 2.0)], 30, [{"t": 0.0}, {"t": 30.0}], freeze=1.0)
+    assert f[-1] == 100.0 and f.count(30.0) >= 30                  # one second held at the banner
+    n_sc = sum(1 for x in f if x < 60.0) - 30
+    assert abs(n_sc - 60 / 6 * 30) <= 2 and abs((len(f) - 30 - n_sc) - 40 / 2 * 30) <= 2
+    assert len(replay_frames(9.0, [(0.0, 3.0)], 30)) == 91          # one speed: the old frame count
+
+
+def test_2021_safety_car_caption_and_story():
+    from pipeline.social.reels_tel import REPLAY_NOTES, REPLAY_STORY
+    key = ("YAS MARINA", 2021, "replayff1_2021_57_58")
+    n = REPLAY_NOTES[key]
+    assert "Lap 53" in n and "Turn 5" in n and "2.256 s" in n and "-" not in n
+    st = REPLAY_STORY[key]
+    words = [st["intro"], st["finish"], st["pass"][2:]] + [(t, "") for t, _ in st["tyres"]]
+    assert not any("-" in w for pair in words for w in pair)
