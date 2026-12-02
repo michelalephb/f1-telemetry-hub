@@ -2469,7 +2469,7 @@ REPLAY_NOTES = {                                 # (GP key, season, kind) -> cap
        "🏆 The last lap of 2021: Verstappen passes Hamilton and takes the title. Lap 58: VER 1:26.618 on soft tyres, "
        "HAM 1:29.330 on hard tyres (FastF1 timing). VER wins by 2.256 s." for k in ("YAS MARINA", "YAS ISLAND")},
     **{(k, 2021, "replayff1_2021_57_58"):            # Michel, 1 Dec: the safety car story (FIA report; FastF1 timing)
-       "🟡 Lap 53: safety car. Verstappen pitted for soft tyres, Hamilton stayed out on hard tyres fitted on lap 14. "
+       "🟡 Lap 53: safety car. Verstappen pitted for new soft tyres, Hamilton stayed out on the hard tyres from his lap 14 stop. "
        "Lap 57: race control let the 5 lapped cars between them through (NOR, ALO, OCO, LEC, VET) and brought the "
        "safety car in at the end of the lap. Lap 58, the last lap: Verstappen passes Hamilton at Turn 5. "
        "Lap 58: VER 1:26.618 on soft tyres, HAM 1:29.330 on hard tyres (FastF1 timing). VER wins by 2.256 s and the "
@@ -3863,13 +3863,14 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
                 return None
             speeds = [(max(0.0, green - 4.0) if q[0] == "green" else q[0], q[1]) for q in REPLAY_SPEEDS.get(key, [])] or None
         reels_cam.race_replay(p, ref, RD, video, hook, sub_, speedup=REPLAY_SPEED.get(key, 3.0), label=REPLAY_LABELS.get(key),
-                              src="Positions: F1 live timing via FastF1. Tower: order on the road", speeds=speeds,
+                              src="Positions: F1 live timing via FastF1. Tower: race order", speeds=speeds,
                               notes=notes, tyres=(story or {}).get("tyres"))
         cap = _cap(p, kind, f"🎬 {name} {yr_} race, " + (f"lap {lf}" if lf == lt_ else f"laps {lf} to {lt_}") +
-                   ", every car on the map, with the order on the road.",
+                   ", every car on the map, with the race order (laps done plus distance along the lap).",
                    REPLAY_NOTES.get(key, ""),
                    "📐 Positions: F1 live timing position data via FastF1, shown faster than real time.",
                    "💬 Who are you backing this weekend?")
+        cap = cap.replace("📊 Data: OpenF1.", "📊 Data: F1 live timing via FastF1, race control messages, FIA.")
     elif kind.startswith("story_spec_"):         # narrated story Reel written by Agent Binotto from checked sources
         from . import story_reel
         spec = json.loads((Path(__file__).parent / "stories" / f"{kind[len('story_spec_'):]}.json").read_text())
