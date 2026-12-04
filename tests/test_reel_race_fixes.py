@@ -178,3 +178,30 @@ def test_prebuilt_specs_are_complete():
         assert {"season", "round", "url", "sha256", "caption", "approved"} <= set(s)
         cap = clean(paragraphs(*s["caption"], "💬 Who was your favourite driver today?"))
         assert len(cap) < 1800 and "send it" not in cap.lower()
+
+
+def test_topspeed_leader_is_not_towed(monkeypatch):
+    import pandas as pd
+    from pipeline.social import reels_tel as rt
+
+    t0 = pd.Timestamp("2025-12-07T13:00:00Z")
+    laps, iv = [], []
+    for num, gap in ((1, 0.0), (81, 0.6), (4, 2.5)):        # leader reads 0, P2 in the tow, P3 in clean air
+        for L in range(1, 16):
+            ts = t0 + pd.Timedelta(seconds=90 * (L - 1))
+            laps.append({"driver_number": num, "lap_number": L, "date_start": ts.isoformat(), "st_speed": 310.0,
+                         "is_pit_out_lap": False})
+            iv.append({"driver_number": num, "date": (ts + pd.Timedelta(seconds=2)).isoformat(), "interval": gap})
+
+    class OC:
+        def frame(self, what, **kw):
+            return pd.DataFrame(laps if what == "laps" else iv if what == "intervals" else [])
+
+        def get(self, what, **kw):
+            return []
+
+    monkeypatch.setattr(rt, "_session", lambda *a, **k: 1)
+    monkeypatch.setattr(rt, "_codes", lambda oc, sk: ({1: "VER", 81: "PIA", 4: "NOR"}, {}))
+    D = rt.topspeed_data(OC(), 2025, 1)
+    tows = {r["code"]: sum(q[2] for q in r["pts"]) for r in D["rows"]}
+    assert tows == {"VER": 0, "PIA": 14, "NOR": 0}
