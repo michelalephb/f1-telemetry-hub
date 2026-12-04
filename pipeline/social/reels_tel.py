@@ -713,7 +713,8 @@ def race_pace(p, D: dict, out: Path, hook: list[str], sub: str,
 def topspeed_data(oc, year: int, ck: int) -> dict:
     """Speed trap reading of every racing lap for every driver (OpenF1 laps.st_speed). Lap 1, laps with a pit stop
     and safety car, VSC or red flag laps are dropped. 'tow': within 1 s of the car ahead when the lap began
-    (OpenF1 intervals, nearest reading within 10 s), a proxy for slipstream on the straight."""
+    (OpenF1 intervals, nearest reading within 10 s), a proxy for slipstream on the straight. The leader's interval
+    reads 0 in OpenF1 (no car ahead): never a tow (Abu Dhabi 2025, VER's laps in the lead came out as towed)."""
     sk = _session(oc, year, ck, "Race")
     codes, cols = _codes(oc, sk)
     laps = oc.frame("laps", session_key=sk)
@@ -745,7 +746,7 @@ def topspeed_data(oc, year: int, ck: int) -> dict:
             if len(ivd):
                 k = int(np.argmin(np.abs((ivd["t"] - L["t0"]).dt.total_seconds().to_numpy())))
                 if abs((ivd["t"].iloc[k] - L["t0"]).total_seconds()) < 10 and pd.notna(ivd["interval"].iloc[k]):
-                    tow = float(ivd["interval"].iloc[k]) < 1.0
+                    tow = 0.0 < float(ivd["interval"].iloc[k]) < 1.0   # the leader reads 0: no car ahead, no tow
             pts.append([ln, float(L["st_speed"]), bool(tow)])
         if len(pts) >= 10:
             v = np.array([q[1] for q in pts])
