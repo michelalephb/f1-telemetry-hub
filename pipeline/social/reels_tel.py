@@ -3878,7 +3878,7 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
         if fp not in FP_NAMES:
             return None
         try:
-            D = avgtel.data_openf1(oc, p.season, ck, FP_NAMES[fp])
+            D = avgtel.data_openf1(oc, p.season, ck, FP_NAMES[fp], ref=avgtel.ref_speed(p))
         except Exception as e:
             log.warning("%s: OpenF1 not available (%s), trying FastF1", kind, e)
             try:

@@ -33,3 +33,13 @@ def test_second_driver_of_a_team_gets_a_lighter_shade():
     R = [{"team": "McLaren", "color": "#FF8000"}, {"team": "McLaren", "color": "#FF8000"}]
     c = avgtel.colors(R)
     assert c[0] == "#FF8000" and c[1] != c[0]
+
+
+def test_a_lap_window_off_the_line_is_moved_back():
+    f = np.linspace(0, 1, avgtel.GRID)
+    ref = np.interp(f, [0, 0.2, 0.3, 0.6, 0.7, 1], [150, 300, 80, 310, 90, 150])
+    late = np.roll(ref, -12)                                 # window starts 12 samples after the line
+    assert avgtel._shift(late, ref) == 12
+    t = np.linspace(0, 90, avgtel.GRID)
+    sp, tp = avgtel._aligned(f, t, late, 90.0, 12)
+    assert np.allclose(sp[20:-20], ref[20:-20], atol=1.0) and abs(tp[0]) < 1e-9 and abs(tp[-1] - 90.0) < 1e-6

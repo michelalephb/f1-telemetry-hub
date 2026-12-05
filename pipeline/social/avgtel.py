@@ -118,10 +118,37 @@ def data_ff1(year: int, event: str, fp: str = "FP2", n_drivers: int = 7) -> dict
     return {"drivers": out, "corners": corners, "session": fp.upper(), "source": "FastF1"}
 
 
-def _average(c: str, laps: list[tuple[int, float, np.ndarray, np.ndarray]]) -> dict | None:
-    """laps: (lap number, lap time, seconds from lap start, speed). Each lap on the lap distance grid, averaged."""
+MAX_SHIFT = 0.05                 # a lap window is never more than 5% of a lap off the line
+
+
+def _shift(s: np.ndarray, ref: np.ndarray) -> int:
+    """Grid samples to move a lap's speed trace so it lines up with the reference trace (circular cross
+    correlation). OpenF1 lap start times can be a few tenths off the line, and at 300 km/h a few tenths are
+    tens of metres: unaligned, the gap at a slow corner swings by half a second (Abu Dhabi 2026 FP2, RUS)."""
+    a, b = s - s.mean(), ref - ref.mean()
+    cc = np.fft.irfft(np.fft.rfft(b) * np.conj(np.fft.rfft(a)), n=len(a))
+    m = int(MAX_SHIFT * len(a))
+    cand = np.r_[np.arange(0, m + 1), np.arange(len(a) - m, len(a))]
+    k = int(cand[np.argmax(cc[cand])])
+    return k - len(a) if k > len(a) // 2 else k
+
+
+def _aligned(f: np.ndarray, t: np.ndarray, s: np.ndarray, lap_s: float, k: int) -> tuple[np.ndarray, np.ndarray]:
+    """Speed and time from the line, after moving the lap window by k grid samples. The part of the lap outside
+    the window comes from the same window one lap over (consecutive laps of a run are alike)."""
+    dlt = k / len(f)
+    w = np.concatenate([f - 1, f, f + 1])
+    tp = np.interp(f - dlt, w, np.concatenate([t - lap_s, t, t + lap_s]))
+    sp = np.interp(f - dlt, w, np.concatenate([s, s, s]))
+    tp = tp - tp[0]
+    return sp, tp * lap_s / max(tp[-1], 1e-6)
+
+
+def _average(c: str, laps: list[tuple[int, float, np.ndarray, np.ndarray]], ref: np.ndarray | None = None) -> dict | None:
+    """laps: (lap number, lap time, seconds from lap start, speed). Each lap on the lap distance grid, lined up
+    with the reference speed trace (ref, on the same grid) when there is one, then averaged."""
     f = np.linspace(0, 1, GRID)
-    sp, tt, ln, nos = [], [], [], []
+    sp, tt, ln, nos, ks = [], [], [], [], []
     for no, lap_s, t, s in laps:
         if len(t) < 100:
             continue
@@ -130,10 +157,17 @@ def _average(c: str, laps: list[tuple[int, float, np.ndarray, np.ndarray]]) -> d
             continue
         t = (t - t[0]) * lap_s / max(t[-1] - t[0], 1e-6)      # the trace ends on the official lap time
         fr = d / d[-1]
-        sp.append(np.interp(f, fr, s))
-        tt.append(np.interp(f, fr, t))
+        sg, tg = np.interp(f, fr, s), np.interp(f, fr, t)
+        k = _shift(sg, ref) if ref is not None else 0
+        if k:
+            sg, tg = _aligned(f, tg, sg, lap_s, k)
+        sp.append(sg)
+        tt.append(tg)
         ln.append(d[-1])
         nos.append(no)
+        ks.append(k)
+    if ks:
+        log.info("avgtel %s: lap windows moved by %s m", c, [round(k / GRID * float(np.mean(ln))) for k in ks])
     if len(sp) < MIN_LAPS:
         return None
     laps_s = [float(x[-1]) for x in tt]
@@ -142,6 +176,13 @@ def _average(c: str, laps: list[tuple[int, float, np.ndarray, np.ndarray]]) -> d
             "len_m": round(float(np.mean(ln)), 1),
             "speed": [round(float(x), 1) for x in np.mean(sp, axis=0)],
             "time": [round(float(x), 4) for x in np.mean(tt, axis=0)]}
+
+
+def ref_speed(p) -> np.ndarray | None:
+    """Speed of the reference lap (last year's fastest race lap here, timed from the line) on the lap grid."""
+    if not len(getattr(p, "dist", [])):
+        return None
+    return np.interp(np.linspace(0, 1, GRID), np.asarray(p.dist) / p.dist[-1], np.asarray(p.speed, float))
 
 
 def corner_fracs(p) -> list[dict]:
@@ -155,7 +196,7 @@ def corner_fracs(p) -> list[dict]:
     return sorted(out, key=lambda c: c["f"])
 
 
-def data_openf1(oc, year: int, ck: int, sess: str, n_drivers: int = 7) -> dict:
+def data_openf1(oc, year: int, ck: int, sess: str, n_drivers: int = 7, ref: np.ndarray | None = None) -> dict:
     """Same output as data_ff1, from OpenF1 laps, stints and car data (FastF1's archive now wants an F1 account)."""
     import pandas as pd
     from .reels_tel import TEAM_SHORT, _codes, _session, deleted_laps
@@ -211,7 +252,7 @@ def data_openf1(oc, year: int, ck: int, sess: str, n_drivers: int = 7) -> dict:
             rel = (ct - a).dt.total_seconds().to_numpy()
             m = (rel >= 0) & (rel <= dur)
             L.append((int(lap["lap_number"]), dur, rel[m], sp[m]))
-        avg = _average(c, L)
+        avg = _average(c, L, ref)
         if avg:
             out.append(avg | {"team": TEAM_SHORT.get(team[c], team[c]), "color": cols.get(c), "compound": cp})
     out.sort(key=lambda r: r["mean_s"])
