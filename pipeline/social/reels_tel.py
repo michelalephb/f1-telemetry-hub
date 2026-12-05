@@ -3353,8 +3353,9 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
         off = _clock(lap["lap_s"])
         log.info("LAPDNA_JSON " + json.dumps({k: (list(map(float, lap[k])) if k in need else lap[k])
                                               for k in need + ("lap_s", "code", "color", "compound")}, separators=(",", ":")))
+        # the header already names the GP and season: with them the line ran edge to edge (Yas Marina 2026)
         reels_cam.lap_dna(p, lap, video, ["Every input.", "One lap."],
-                          f"{lap['code']}, fastest {what} lap, {name} {p.season}, {off}", official=off)
+                          f"{lap['code']}, fastest {what} lap, {off}", official=off)
         cap = _cap(p, kind, f"🧬 The fastest {what} lap at {name} in {p.season}: {drv(lap['code'], p.colors)}, {off}. "
                             "Every input, painted on the track as it happens.",
                    "🟢 full throttle  🟡 part throttle  ⚪ coasting  🔴 braking. Line width is speed, the circled numbers are "
