@@ -1144,6 +1144,33 @@ def _clock(s: float) -> str:
     return f"{int(s // 60)}:{s % 60:06.3f}"
 
 
+def drop_stale(lap: dict, keys: tuple[str, ...], gap_s: float = 0.8, jump_kmh: float = 20.0,
+               max_acc: float = 15.0, max_dec: float = 60.0) -> tuple[dict, list[float]]:
+    """OpenF1 dropouts: after 0.8 s or more without data a few samples can carry old values on new timestamps,
+    then the speed jumps 20 km/h or more at a rate no car can reach (template rule 1, Michel 5 Dec 2026).
+    Removes those samples from every channel in keys and returns the lap plus the distances removed."""
+    t, v = np.asarray(lap["t"], float), np.asarray(lap["speed"], float)
+    keep = np.ones(len(t), bool)
+    for i in np.where(np.diff(t) >= gap_s)[0] + 1:
+        j = i
+        while j + 1 < len(t) and v[j + 1] == v[i]:
+            j += 1
+        if j + 1 >= len(t):
+            continue
+        dv, dt = v[j + 1] - v[j], max(t[j + 1] - t[j], 1e-3)
+        a = dv / 3.6 / dt
+        if abs(dv) >= jump_kmh and (a > max_acc or a < -max_dec):
+            keep[i:j + 1] = False
+    if keep.all():
+        return lap, []
+    gone = [float(x) for x in np.asarray(lap["dist"], float)[~keep]] if "dist" in lap else []
+    out = dict(lap)
+    for k in keys:
+        if k in lap and len(lap[k]) == len(t):
+            out[k] = np.asarray(lap[k])[keep]
+    return out, gone
+
+
 def _ease(x: float) -> float:
     x = min(max(x, 0.0), 1.0)
     return 1 - (1 - x) ** 3
@@ -3319,6 +3346,10 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
         need = ("throttle", "brake", "gear", "speed", "x", "y", "dist", "t")
         if any(k not in lap for k in need):
             return None
+        lap, gone = drop_stale(lap, need)
+        if gone:
+            log.info("%s: removed %d stale samples after an OpenF1 dropout at %s m", kind, len(gone),
+                     ", ".join(f"{d:.0f}" for d in gone))
         off = _clock(lap["lap_s"])
         log.info("LAPDNA_JSON " + json.dumps({k: (list(map(float, lap[k])) if k in need else lap[k])
                                               for k in need + ("lap_s", "code", "color", "compound")}, separators=(",", ":")))
