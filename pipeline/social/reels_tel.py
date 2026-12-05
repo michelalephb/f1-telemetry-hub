@@ -1555,20 +1555,24 @@ def delta_map(p, a: dict, b: dict, out: Path, hook: list[str] | None, sub: str, 
     rx_f, ry_f = np.interp(tf, A["t"], A["x"]), np.interp(tf, A["t"], A["y"])
     grid = np.linspace(0, 1, 1200)
     TT = []
+    pinned = _pinned([A, B])
     for L in (A, B):
+        if pinned:                                         # distance already common and pinned to the sector ends
+            TT.append(np.interp(grid, L["dist"] / L["dist"][-1], L["t"]))
+            continue
         s_, Ltot = _along(rx_f, ry_f, L["x"], L["y"], L["t"] / L["t"][-1])
         u, keep = np.unique(s_, return_index=True)
         TT.append(np.interp(grid * Ltot, u, L["t"][keep]))
     from numpy.lib.stride_tricks import sliding_window_view
     g = TT[1] - TT[0]
-    g = np.median(sliding_window_view(np.pad(g, 60, mode="edge"), 121), axis=1)
-    g = np.convolve(np.pad(g, 10, mode="edge"), np.ones(21) / 21, mode="valid")
-    s0 = int(0.04 * len(g))
-    g[:s0] = np.linspace(0, g[s0], s0)
+    if not pinned:
+        g = np.median(sliding_window_view(np.pad(g, 60, mode="edge"), 121), axis=1)
+        g = np.convolve(np.pad(g, 10, mode="edge"), np.ones(21) / 21, mode="valid")
+        s0 = int(0.04 * len(g))
+        g[:s0] = np.linspace(0, g[s0], s0)
     g = g + ((official[1] - official[0]) - g[-1]) * np.clip((grid - 0.9) / 0.1, 0, 1)
     gap = g                                                                 # > 0: A ahead
-    fin = np.linspace(0, len(rx_f) - 1, len(grid)).astype(int)
-    x, y = rx_f[fin], ry_f[fin]
+    x, y = _line_xy(grid, A, rx_f, ry_f, pinned)
     d = grid
     edges = np.linspace(0, len(d) - 1, n_sec + 1).astype(int)
     win = [ca if gap[e1] - gap[e0] > 0 else cb for e0, e1 in zip(edges[:-1], edges[1:])]
@@ -1642,6 +1646,23 @@ def _along(ref_x, ref_y, x, y, frac=None, win: float = 0.08) -> tuple[np.ndarray
     return np.maximum.accumulate(out), L
 
 
+def _pinned(Ls: list[dict]) -> bool:
+    """True when every lap already carries its distance on one common axis, pinned to the official sector ends
+    (studio prep: stale samples of a telemetry dropout removed, own speed integrated, samples at the line added)."""
+    return all(L.get("pinned") for L in Ls)
+
+
+def _line_xy(grid: np.ndarray, ref: dict, rx_f: np.ndarray, ry_f: np.ndarray, pinned: bool) -> tuple[np.ndarray, np.ndarray]:
+    """Map position of each grid share of the reference lap, by distance. (Until 5 Dec 2026 the map was read off the
+    reference lap by time share while the mini sectors are cut by distance share, which slid the painted mini sectors
+    along the map by up to one mini sector around slow corners.)"""
+    if pinned:
+        fr = ref["dist"] / ref["dist"][-1]
+        return np.interp(grid, fr, ref["x"]), np.interp(grid, fr, ref["y"])
+    s_line = np.concatenate([[0.0], np.cumsum(np.hypot(np.diff(rx_f), np.diff(ry_f)))])
+    return np.interp(grid * s_line[-1], s_line, rx_f), np.interp(grid * s_line[-1], s_line, ry_f)
+
+
 def gap_tag(g: float) -> str:
     """Gap to the leader on screen without a minus sign (Michel: say who was faster): +0.16 behind, ↑0.06 ahead
     (the board's axis reads "up = ahead"; "AHEAD" in words ran off the right edge)."""
@@ -1657,16 +1678,23 @@ def q_board(p, laps: list[dict], official: list[float], out: Path, hook: list[st
     P.set_event(p)
     Ls = [{k: np.array(v, float) if isinstance(v, list) else v for k, v in l.items()} for l in laps]
     used, cols = set(), []
+    two_pairs = len({(L.get("color") or P.CYAN).lower() for L in Ls}) <= len(Ls) - 2
     for L in Ls:                                                  # teammates share a colour: second one goes white
         cc = (L.get("color") or P.CYAN).lower()
-        cols.append(P.TEXT if cc in used else cc)
+        # two pairs of teammates on one board (Yas Marina 2026: HAD VER, ANT RUS) would make two white lines:
+        # each second car takes a lighter shade of its own team colour instead
+        cols.append((_tint(cc, 0.6) if two_pairs else P.TEXT) if cc in used else cc)
         used.add(cc)
     ref = Ls[0]
     tf = np.linspace(0, ref["t"][-1], 2000)                       # reference line, finely resampled
     rx_f, ry_f = np.interp(tf, ref["t"], ref["x"]), np.interp(tf, ref["t"], ref["y"])
     grid = np.linspace(0, 1, 900)
     T = []
+    pinned = _pinned(Ls)
     for L in Ls:                                                  # time at each point of the fastest lap's line
+        if pinned:                                                # distance already common and pinned to the sector ends
+            T.append(np.interp(grid, L["dist"] / L["dist"][-1], L["t"]))
+            continue
         s_, Ltot = _along(rx_f, ry_f, L["x"], L["y"], L["t"] / L["t"][-1])
         u, keep = np.unique(s_, return_index=True)
         T.append(np.interp(grid * Ltot, u, L["t"][keep]))
@@ -1674,12 +1702,13 @@ def q_board(p, laps: list[dict], official: list[float], out: Path, hook: list[st
     gaps = []
     for t in T:
         g = t - T[0]
-        # median over 10% of the lap removes short location glitches (one car's position stream can lag its car
-        # data for a few seconds), then a light mean smooths the 240 ms sampling
-        g = np.median(sliding_window_view(np.pad(g, 45, mode="edge"), 91), axis=1)
-        g = np.convolve(np.pad(g, 7, mode="edge"), np.ones(15) / 15, mode="valid")
-        s0 = int(0.04 * len(g))                                   # lap start: timing offsets, not driving
-        g[:s0] = np.linspace(0, g[s0], s0)
+        if not pinned:
+            # median over 10% of the lap removes short location glitches (one car's position stream can lag its car
+            # data for a few seconds), then a light mean smooths the 240 ms sampling
+            g = np.median(sliding_window_view(np.pad(g, 45, mode="edge"), 91), axis=1)
+            g = np.convolve(np.pad(g, 7, mode="edge"), np.ones(15) / 15, mode="valid")
+            s0 = int(0.04 * len(g))                               # lap start: timing offsets, not driving
+            g[:s0] = np.linspace(0, g[s0], s0)
         g[-1] = 0.0
         gaps.append(g)
     for k in range(1, len(gaps)):                                 # finish on the official gap
@@ -1687,8 +1716,7 @@ def q_board(p, laps: list[dict], official: list[float], out: Path, hook: list[st
         gaps[k][-1] = official[k] - official[0]
     hi = max(0.1, max(float(g.max()) for g in gaps)) * 1.18
     lo = min(-0.05, min(float(g.min()) for g in gaps)) * 1.25
-    fin = np.linspace(0, len(rx_f) - 1, len(grid)).astype(int)
-    rx, ry = rx_f[fin], ry_f[fin]
+    rx, ry = _line_xy(grid, ref, rx_f, ry_f, pinned)
     c = _card(p)
     _hook(c, hook, sub, y0=0.83)
     # map, one stroke per mini sector in the quickest driver's colour
@@ -1817,7 +1845,8 @@ def strength_data(laps: list[dict], skip: tuple[float, float] = (2.0, 2.0)) -> d
 
 
 # turn names of the corner minima strength_data finds, keyed by (GP title, number of minima found)
-CORNER_NAMES = {("LAS VEGAS", 5): ["T1", "T5", "T7", "T12", "T14"]}
+CORNER_NAMES = {("LAS VEGAS", 5): ["T1", "T5", "T7", "T12", "T14"],
+                ("YAS MARINA", 4): ["T5", "T6", "T12", "T16"]}
 
 
 INCIDENTS_ON_REELS = False                     # race control incident markers off (Michel, 21 Nov); standalone later
