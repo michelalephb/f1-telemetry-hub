@@ -118,6 +118,106 @@ def data_ff1(year: int, event: str, fp: str = "FP2", n_drivers: int = 7) -> dict
     return {"drivers": out, "corners": corners, "session": fp.upper(), "source": "FastF1"}
 
 
+def _average(c: str, laps: list[tuple[int, float, np.ndarray, np.ndarray]]) -> dict | None:
+    """laps: (lap number, lap time, seconds from lap start, speed). Each lap on the lap distance grid, averaged."""
+    f = np.linspace(0, 1, GRID)
+    sp, tt, ln, nos = [], [], [], []
+    for no, lap_s, t, s in laps:
+        if len(t) < 100:
+            continue
+        d = np.concatenate([[0.0], np.cumsum(np.diff(t) * (s[1:] + s[:-1]) / 2 / 3.6)])
+        if d[-1] < 1000:
+            continue
+        t = (t - t[0]) * lap_s / max(t[-1] - t[0], 1e-6)      # the trace ends on the official lap time
+        fr = d / d[-1]
+        sp.append(np.interp(f, fr, s))
+        tt.append(np.interp(f, fr, t))
+        ln.append(d[-1])
+        nos.append(no)
+    if len(sp) < MIN_LAPS:
+        return None
+    laps_s = [float(x[-1]) for x in tt]
+    return {"code": c, "n": len(sp), "lap_numbers": nos, "laps": [round(x, 3) for x in laps_s],
+            "mean_s": round(float(np.mean(laps_s)), 3), "median_s": round(float(np.median(laps_s)), 3),
+            "len_m": round(float(np.mean(ln)), 1),
+            "speed": [round(float(x), 1) for x in np.mean(sp, axis=0)],
+            "time": [round(float(x), 4) for x in np.mean(tt, axis=0)]}
+
+
+def corner_fracs(p) -> list[dict]:
+    """Corner markers as fractions of the reference lap (last year's fastest race lap here, same layout)."""
+    out = []
+    if not getattr(p, "corners", None) or not len(p.x):
+        return out
+    for n, let, cx, cy in p.corners:
+        i = int(np.argmin(np.hypot(p.x - cx, p.y - cy)))
+        out.append({"n": f"T{n}{let}", "f": round(float(p.dist[i] / p.dist[-1]), 4)})
+    return sorted(out, key=lambda c: c["f"])
+
+
+def data_openf1(oc, year: int, ck: int, sess: str, n_drivers: int = 7) -> dict:
+    """Same output as data_ff1, from OpenF1 laps, stints and car data (FastF1's archive now wants an F1 account)."""
+    import pandas as pd
+    from .reels_tel import TEAM_SHORT, _codes, _session, deleted_laps
+    sk = _session(oc, year, ck, sess)
+    if not sk:
+        raise RuntimeError(f"no {sess}")
+    dr = oc.frame("drivers", session_key=sk)
+    team = {r["name_acronym"]: str(r.get("team_name") or "") for _, r in dr.iterrows()}
+    codes, cols = _codes(oc, sk)
+    laps = oc.frame("laps", session_key=sk)
+    laps = laps[laps["lap_duration"].notna()].copy()
+    gone = deleted_laps(oc.get("race_control", session_key=sk))
+    if gone:
+        laps = laps[[(int(n), round(float(t) * 1000)) not in gone for n, t in zip(laps["driver_number"], laps["lap_duration"])]]
+    laps["code"] = laps["driver_number"].map(lambda n: codes.get(int(n)))
+    st = oc.frame("stints", session_key=sk)
+    best: dict[str, tuple] = {}
+    for _, r in st.dropna(subset=["lap_start", "lap_end"]).iterrows():
+        c = codes.get(int(r["driver_number"]))
+        if not team.get(c):
+            continue
+        mine = laps[(laps["code"] == c) & (laps["lap_number"] > r["lap_start"]) & (laps["lap_number"] < r["lap_end"])]
+        mine = mine[~mine["is_pit_out_lap"].fillna(False).astype(bool)]
+        v = mine["lap_duration"].to_numpy(float)
+        if len(v) < MIN_LAPS:
+            continue
+        k = mine[v <= np.percentile(v, 20) * TRAFFIC]
+        if len(k) < MIN_LAPS:
+            continue
+        cur = best.get(c)
+        if cur is None or len(k) > len(cur[1]) or (len(k) == len(cur[1]) and k["lap_duration"].mean() < cur[1]["lap_duration"].mean()):
+            best[c] = (str(r.get("compound") or "").upper(), k)
+    ranked = sorted(best.items(), key=lambda kv: float(kv[1][1]["lap_duration"].mean()))
+    out = []
+    for c, (cp, k) in ranked:
+        if len(out) >= n_drivers:
+            break
+        k = k.sort_values("lap_number")
+        t0 = pd.Timestamp(k.iloc[0]["date_start"])
+        t1 = pd.Timestamp(k.iloc[-1]["date_start"]) + pd.Timedelta(seconds=float(k.iloc[-1]["lap_duration"]) + 1)
+        car = oc.frame("car_data", [f"date>={(t0 - pd.Timedelta(seconds=1)).isoformat()}", f"date<={t1.isoformat()}"],
+                       session_key=sk, driver_number=int(k.iloc[0]["driver_number"]))
+        if not len(car):
+            continue
+        ct = pd.to_datetime(car["date"], format="ISO8601", utc=True)
+        sp = car["speed"].to_numpy(float)
+        L = []
+        for _, lap in k.iterrows():
+            a = pd.Timestamp(lap["date_start"])
+            if a.tzinfo is None:
+                a = a.tz_localize("UTC")
+            dur = float(lap["lap_duration"])
+            rel = (ct - a).dt.total_seconds().to_numpy()
+            m = (rel >= 0) & (rel <= dur)
+            L.append((int(lap["lap_number"]), dur, rel[m], sp[m]))
+        avg = _average(c, L)
+        if avg:
+            out.append(avg | {"team": TEAM_SHORT.get(team[c], team[c]), "color": cols.get(c), "compound": cp})
+    out.sort(key=lambda r: r["mean_s"])
+    return {"drivers": out, "corners": [], "session": sess, "source": "OpenF1"}
+
+
 # ---------------------------------------------------------------- analysis (plain dicts)
 
 def _corner_at(corners: list[dict], f: float, after: bool = False) -> str | None:

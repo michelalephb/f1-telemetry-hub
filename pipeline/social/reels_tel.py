@@ -3878,16 +3878,22 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
         if fp not in FP_NAMES:
             return None
         try:
-            D = avgtel.data_ff1(p.season, p.event, fp)
+            D = avgtel.data_openf1(oc, p.season, ck, FP_NAMES[fp])
         except Exception as e:
-            log.warning("%s: data not in: %s", kind, e)
-            return None
+            log.warning("%s: OpenF1 not available (%s), trying FastF1", kind, e)
+            try:
+                D = avgtel.data_ff1(p.season, p.event, fp)
+            except Exception as e2:
+                log.warning("%s: data not in: %s", kind, e2)
+                return None
         if len(D["drivers"]) < 3:
             return None
+        D["corners"] = D["corners"] or avgtel.corner_fracs(p)
+        src_ = SRC_LABEL.get(D.get("source"), SRC_LABEL["OpenF1"])
         log.info("AVGTEL_JSON " + json.dumps(D, separators=(",", ":")))
         FP = fp.upper()
         avgtel.reel(p, D, video, [f"{FP} race runs:", "the average lap, overlaid"], f"{name} {FP}, average long run lap",
-                    src="Every lap of each driver's longest run, averaged. FastF1 (official timing). Fuel loads unknown")
+                    src=f"Every lap of each driver's longest run, averaged. {src_}. Fuel loads unknown")
         R = D["drivers"]
         lead = R[0]["mean_s"]
         lines = [f"{k + 1}. {drv(r['code'], p.colors)} {lap_time(round(r['mean_s'] * 1000))} average over {r['n']} laps "
@@ -3901,7 +3907,7 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
                    "🔎 Practice: fuel loads and engine modes are unknown, so read this as a hint for Sunday, not a verdict.",
                    "📐 Runs of 6+ timed laps on one set; pit laps and laps more than 3% off the run's pace left out.",
                    "💬 Who are you backing this weekend?")
-        cap = cap.replace("📊 Data: OpenF1.", "📊 Data: FastF1 (official timing).")
+        cap = cap.replace("📊 Data: OpenF1.", f"📊 Data: {src_}.")
     elif kind.startswith("story_spec_"):         # narrated story Reel written by Agent Binotto from checked sources
         from . import story_reel
         spec = json.loads((Path(__file__).parent / "stories" / f"{kind[len('story_spec_'):]}.json").read_text())
