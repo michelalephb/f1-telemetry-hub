@@ -1,0 +1,14 @@
+{
+ "season": 2026,
+ "round": 23,
+ "url": "https://raw.githubusercontent.com/michelalephb/f1-telemetry-hub/351b929c9f65a9fc1676ef574c8be4dfe6d98ccb/prebuilt/f1th_reel3d_q_ant_had_yas_20261205_v01.mp4",
+ "sha256": "bda1576472923309fa4aa141c815ef2a1adb0200904a501d4eff4722080b8a02",
+ "approved": "Michel, in chat, 5 Dec 2026 ~12:15 PM PT: \"Ok good let's test them\" after seeing this file (3D qualifying laps, Albano style, ANT vs HAD then HAD vs HAM)",
+ "caption": [
+  "🎥 Antonelli vs Hadjar, Q3 in Abu Dhabi, flown in 3D. Pole by 0.117 s.",
+  "🩵 ANT is quicker on the straights: 328 km/h against 323 km/h at the top of the back straight.",
+  "🔵 HAD takes it back through the corners and in the last 500 m. The track turns the colour of whoever gains in each of 22 mini sectors.",
+  "📏 Official sectors: S1 ANT by 0.025 s, S2 HAD by 0.031 s, S3 HAD by 0.111 s.",
+  "📐 Speed: OpenF1 car data. Lap and sector times: official timing. Gap read where both cars are flat out, good to about 0.03 s. 3D idea inspired by Federico Albano."
+ ]
+}
