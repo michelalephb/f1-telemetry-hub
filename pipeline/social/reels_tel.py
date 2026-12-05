@@ -3137,7 +3137,7 @@ def _q_official(p) -> list[dict]:
         return res
     if res:                                       # Jolpica has the order but no times yet (Lusail 2026, a day on)
         log.info("Jolpica qualifying has no times yet: using the session report")
-    from .gp_facts import SESSION_NEWS
+    from .gp_facts import DRIVERS, SESSION_NEWS
     try:
         rows = SESSION_NEWS[p.title][p.season]["Q"][0]["standings"]
     except (KeyError, IndexError, TypeError):
@@ -3148,7 +3148,7 @@ def _q_official(p) -> list[dict]:
     for k, r in enumerate(rows):
         s_ = base if k == 0 else base + float(r[1].lstrip("+"))
         t = f"{int(s_ // 60)}:{s_ % 60:06.3f}"
-        out.append({"code": r[0], "pos": k + 1, "team": None, "q1": None, "q2": None, "q3": t})
+        out.append({"code": r[0], "pos": k + 1, "team": DRIVERS.get(r[0], (None, None))[1], "q1": None, "q2": None, "q3": t})
     log.info("qualifying times from the session report (Jolpica not published yet)")
     return out
 
@@ -3628,6 +3628,7 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
         if len(laps) < 3 or laps[0]["code"] != res[0]["code"]:
             return None
         log.info("STRENGTH_LAPS_JSON " + json.dumps([{k: L[k] for k in ("code", "color", "t", "dist", "speed", "throttle", "brake", "x", "y", "lap_s")}
+                                                    | {k: L.get(k) for k in ("gear", "sectors", "compound", "lap")}
                                                     | {"official": o_} for L, o_ in zip(laps, off)], separators=(",", ":")))
         D = strength_data(laps)
         if len(D["clean"]) < 2:
