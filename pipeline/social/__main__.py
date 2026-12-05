@@ -10,6 +10,7 @@ import argparse
 import json
 import logging
 import os
+import re
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -170,6 +171,21 @@ REQUIRE_APPROVAL = True        # Michel, 21 Nov: "I need to see the Reels before
 REELS_ONLY = True              # Michel, 22 Nov: "moving forward it will be reels only" (no stories, no carousels)
 
 
+# Michel, 4 Dec 2026: "Do not post anything anymore about 24, 25. Focus on 2026 entirely from today onwards."
+# Reels built from an earlier season never publish, even with an approval row (they stay held).
+FIRST_SEASON = 2026
+EARLIER_SEASON_MARKS = ("_REPLAYFF1_", "_GHOST_YEARS_")
+EARLIER_SEASON_KINDS = ("_REEL_PEDAL_RECORD",)      # last year's fastest race lap
+
+
+def earlier_season(sid: str) -> bool:
+    """True for a Reel session id built from data before FIRST_SEASON (e.g. ..._Y2025, replays of 2021)."""
+    s = sid.upper()
+    m = re.search(r"_Y(\d{4})$", s)
+    return bool((m and int(m.group(1)) < FIRST_SEASON) or any(k in s for k in EARLIER_SEASON_MARKS)
+                or s.endswith(EARLIER_SEASON_KINDS))
+
+
 def approved(sb, sid: str) -> bool:
     return bool(sb.table("ig_approvals").select("session_id").eq("session_id", sid).execute().data)
 
@@ -188,6 +204,10 @@ def send_files(sb, ig: UploadPost, sid: str, kind: str, story: str, built: dict,
     to a preview link in the web bucket, saved with the caption on the ig_posts row (status held)."""
     rid = f"{sid}-{story}-{kind}-a{attempts}-{uuid.uuid4().hex[:8]}"
     key = {"session_id": sid, "kind": kind, "story": story}
+    if kind == "reel" and earlier_season(sid):
+        log.warning("BLOCKED %s: built from a season before %d (Michel, 4 Dec 2026: 2026 only)", sid, FIRST_SEASON)
+        report.append(entry | {"status": f"blocked: data before {FIRST_SEASON}"})
+        return False
     if (kind == "reel" or "_REEL_CAROUSEL_" in sid) and REQUIRE_APPROVAL and not approved(sb, sid):
         row = post_row(sb, sid, kind, story)
         if row and row["status"] == "held":

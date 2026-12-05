@@ -1,0 +1,164 @@
+{
+ "tag": "Friday verdict",
+ "src": "Data: OpenF1, formula1.com",
+ "caption": [
+  "🔎 Abu Dhabi GP 2026, Friday read: short runs for qualifying, long runs for Sunday.",
+  "⏱️ One lap (FP2, under the lights like qualifying): Norris 1:25.178 on softs, Verstappen 0.141 s slower, Russell 0.592 s, Leclerc 0.676 s. FP1 in the afternoon heat: Verstappen 1:26.381 on mediums, Leclerc 0.254 s slower (official classification, formula1.com).",
+  "🔁 Race runs (FP2, softs, median lap): Verstappen 1:29.438 over 9 laps, Norris 1:29.759 over 13 laps (0.321 s a lap slower), Russell 1:30.008 over 8 laps (0.571 s). Autosport's long run averages agree: Verstappen about 0.3 s a lap clear of Norris.",
+  "🛞 Lap time trend on those runs: Norris flat over 13 laps, Verstappen 0.07 s a lap, Russell 0.04 s a lap. Only 5 of 11 teams did a long run in FP1, so FP2 decides.",
+  "🏁 Our call: pole, Norris. Race, Verstappen. Fuel loads and engine modes are unknown in practice, so read this as a hint, not a verdict.",
+  "📐 Runs of 6+ timed laps on one set; pit laps and laps more than 3% off the run's pace left out."
+ ],
+ "question": "Who are you backing this weekend?",
+ "scenes": [
+  {
+   "type": "verdict",
+   "kicker": "Friday at Yas Marina",
+   "lines": [
+    "Two practices.",
+    "Pole? Race win?"
+   ],
+   "color": "#C9A96E",
+   "question": "",
+   "dur": 3.2,
+   "say": "Two practice sessions at Yas Marina. Who will be fastest on Saturday, and on Sunday?"
+  },
+  {
+   "type": "tiles",
+   "kicker": "FP1, afternoon heat",
+   "headline": [
+    "Verstappen on top",
+    "on medium tyres"
+   ],
+   "dur": 5.0,
+   "tiles": [
+    {
+     "value": 86.381,
+     "fmt": "lap",
+     "unit": "",
+     "color": "VER",
+     "label": "Verstappen, Red Bull, medium"
+    },
+    {
+     "value": 86.635,
+     "fmt": "lap",
+     "unit": "",
+     "color": "LEC",
+     "label": "Leclerc, Ferrari, soft"
+    },
+    {
+     "value": 5,
+     "fmt": "{:.0f}",
+     "unit": "of 11 teams",
+     "color": "#F2F4F7",
+     "label": "ran a long run in FP1. FP2 is the real read"
+    }
+   ],
+   "say": "First practice, in the afternoon heat. Verstappen fastest on mediums, a quarter of a second clear of Leclerc. Only five teams did a long run."
+  },
+  {
+   "type": "tiles",
+   "kicker": "FP2, one lap, under the lights",
+   "headline": [
+    "Qualifying pace:",
+    "Norris by a tenth"
+   ],
+   "dur": 5.0,
+   "tiles": [
+    {
+     "value": 85.178,
+     "fmt": "lap",
+     "unit": "",
+     "color": "NOR",
+     "label": "Norris, McLaren, soft"
+    },
+    {
+     "value": 85.319,
+     "fmt": "lap",
+     "unit": "",
+     "color": "VER",
+     "label": "Verstappen, 0.141 s slower"
+    },
+    {
+     "value": 85.77,
+     "fmt": "lap",
+     "unit": "",
+     "color": "RUS",
+     "label": "Russell, Mercedes, 0.592 s slower"
+    }
+   ],
+   "say": "Second practice, under the lights, like qualifying. Norris, one minute twenty five point one seven eight. Verstappen one tenth behind. Russell half a second back."
+  },
+  {
+   "type": "tiles",
+   "kicker": "FP2, race runs on softs",
+   "headline": [
+    "Race pace:",
+    "Verstappen by 0.3 s a lap"
+   ],
+   "dur": 5.0,
+   "tiles": [
+    {
+     "value": 89.438,
+     "fmt": "lap",
+     "unit": "",
+     "color": "VER",
+     "label": "Verstappen, median of 9 laps"
+    },
+    {
+     "value": 89.759,
+     "fmt": "lap",
+     "unit": "",
+     "color": "NOR",
+     "label": "Norris, 13 laps, 0.321 s slower"
+    },
+    {
+     "value": 90.008,
+     "fmt": "lap",
+     "unit": "",
+     "color": "RUS",
+     "label": "Russell, 8 laps, 0.571 s slower"
+    }
+   ],
+   "say": "On the long runs it flips. Verstappen three tenths a lap quicker than Norris. Russell more than half a second back."
+  },
+  {
+   "type": "duel",
+   "kicker": "Same set of softs",
+   "headline": [
+    "Norris ran longest",
+    "and lost nothing"
+   ],
+   "dur": 4.5,
+   "unit": "laps",
+   "fmt": "{:.0f}",
+   "floor": 0,
+   "rows": [
+    {
+     "name": "Norris, no time lost per lap",
+     "value": 13,
+     "color": "NOR"
+    },
+    {
+     "name": "Verstappen, 0.07 s lost per lap",
+     "value": 9,
+     "color": "VER"
+    }
+   ],
+   "note": "Russell: 8 laps, 0.04 s lost per lap. Fuel loads unknown.",
+   "say": "But Norris ran thirteen laps on one set and did not drop off. Verstappen lost seven hundredths every lap."
+  },
+  {
+   "type": "verdict",
+   "kicker": "Our call",
+   "lines": [
+    "Pole: Norris.",
+    "Race: Verstappen."
+   ],
+   "color": "#C9A96E",
+   "question": "Who are you backing this weekend?",
+   "dur": 3.6,
+   "say": "Our call. Pole, Norris. The race, Verstappen. Unless McLaren's tyres turn it around."
+  }
+ ]
+}
