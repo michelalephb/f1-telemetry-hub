@@ -290,6 +290,26 @@ NEWS: dict = {
 # (Michel, 19 Nov). SESSION_NEWS[gp][season][session code] = list of stories (news.session_story). Each line is
 # a fact found in at least two outlets; posted once each by social __main__ mode news, kind = session code.
 SESSION_NEWS: dict = {
+    "YAS MARINA": {
+        2026: {
+            "Q": [
+                {
+                    "session": "Q", "session_name": "Qualifying", "when": "Sat 5 Dec, Yas Marina", "color": "#4781D7",
+                    "title": "Hadjar on pole", "subtitle": "First pole, Antonelli 0.117 s back",
+                    "standings": [["HAD", "1:23.956"], ["ANT", "+0.117"], ["RUS", "+0.204"], ["VER", "+0.208"],
+                                  ["PIA", "+0.266"], ["HAM", "+0.269"], ["NOR", "+0.353"], ["LEC", "+0.434"]],
+                    "notes": ["Hadjar 1:23.956 on his first Q3 run, first pole",
+                              "Antonelli P2, Russell P3, Verstappen P4",
+                              "Piastri P5 and Hamilton P6, 0.003 s apart"],
+                    "source": "Sources: Autosport, Grande Premio, The Race, Pit Debrief, 5 Dec 2026",
+                    "sources": ["https://www.autosport.com/f1/news/f1-abu-dhabi-gp-qualifying-report/10880692/",
+                                "https://grandepremio.com/en/f1/hadjar-storms-to-maiden-f1-pole-in-abu-dhabi-as-verstappen-qualifies-fourth/",
+                                "https://www.the-race.com/formula-1/isack-hadjar-first-f1-pole-position-abu-dhabi-gp/",
+                                "https://www.pitdebrief.com/post/f1-2026-abu-dhabi-gp-qualifying-report/"],
+                },
+            ],
+        },
+    },
     "LUSAIL": {
         2026: {
             "Q": [
