@@ -328,6 +328,80 @@ if (cfg.mode === "duel") {
   };
 }
 
+
+if (cfg.mode === "gaplines") {
+  // Albano style qualifying duel (Michel, 5 Dec 2026): speed lines hovering over the lap, the track painted by who
+  // gains in each mini sector, top speed callouts, the running gap (v23 method) and both lap clocks at the bottom.
+  const G = S.gap, MS = S.mini, CA = S.drivers[0].color, CB = S.drivers[1].color;
+  const colAt = (i) => { const m = MS.find((q) => i >= q.i0 && i <= q.i1) || MS[MS.length - 1]; return new THREE.Color(m.win === S.drivers[0].code ? CA : CB); };
+  ribbon(cfg.trackW || 22, () => new THREE.Color(cfg.road || "#3A4458"));
+  const paint = ribbon(cfg.trackW || 22, colAt, 0.05);
+  const off = (cfg.spread || 4) * U;
+  const ptsOf = (d, s) => P.map((p, i) => p.clone().addScaledVector(NRM[i], s * off).setY(hSpeed(S.drivers[d].speed[i])));
+  const pa = ptsOf(0, -0.5), pb = ptsOf(1, 0.5);
+  // a dark curtain from the track up to the higher line, so the lines read against it
+  const cpos = [], cidx = [];
+  for (let i = 0; i < N; i++) {
+    const top = Math.max(pa[i].y, pb[i].y);
+    cpos.push(P[i].x, 0.06, P[i].z, P[i].x, top, P[i].z);
+    if (i < N - 1) { const q = 2 * i; cidx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
+  }
+  const cg = new THREE.BufferGeometry();
+  cg.setAttribute("position", new THREE.Float32BufferAttribute(cpos, 3)); cg.setIndex(cidx);
+  const curtain = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ color: "#0B0E14", transparent: true, opacity: cfg.curtain ?? 0.55, side: THREE.DoubleSide, depthWrite: false }));
+  scene.add(curtain);
+  const la = fatLine(pa, CA, cfg.lineW || 3.6), lb = fatLine(pb, CB, cfg.lineW || 3.6);
+  const da = dot(CA, cfg.dotR || 7), db = dot(CB, cfg.dotR || 7);
+  for (const c of S.tops) {
+    const hi = Math.max(hSpeed(S.drivers[0].speed[c.i]), hSpeed(S.drivers[1].speed[c.i]));
+    makeTag({ i: c.i, kind: "TOP SPEED", vals: [c.a, c.b] }, [0, 1], P[c.i].clone().setY(hi + 2.5));
+  }
+  const TB = S.drivers[1].t;
+  const idxB = (t) => { if (t <= TB[0]) return 0; if (t >= TB[N - 1]) return N - 1; let lo = 0, hi = N - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (TB[m] <= t) lo = m; else hi = m; } return lo + (t - TB[lo]) / Math.max(1e-6, TB[hi] - TB[lo]); };
+  const clock = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(3).padStart(6, "0")}`;
+  const lapA = S.drivers[0].lap_s, lapB = S.drivers[1].lap_s;
+  hud.style.top = HUDY + "px";
+  frame = (f) => {
+    const u = lapU(f), t = u * lapA;
+    const fa = idxAt(0, t), fb = idxB(t), n = Math.floor(fa);
+    paint.geometry.setDrawRange(0, n * 6);
+    curtain.geometry.setDrawRange(0, Math.max(0, n - 1) * 6);
+    la.geometry.instanceCount = Math.max(0, n - 1);
+    lb.geometry.instanceCount = Math.max(0, Math.floor(fb) - 1);
+    da.position.copy(at(pa, fa)).setY(at(pa, fa).y); db.position.copy(at(pb, fb)).setY(at(pb, fb).y);
+    da.visible = db.visible = f >= F0 && f < F1 + 10;
+    // chase from behind and above the leading point, looking down the road; whole lap at the start and the end
+    const fi = Math.min(fa, N - 1.001);
+    const hd = at(PS, Math.min(N - 1, fi + 0.025 * N)).sub(at(PS, Math.max(0, fi - 0.025 * N))).setY(0).normalize();
+    const tgt = at(PS, fi);
+    const sd = new THREE.Vector3(-hd.z, 0, hd.x);
+    const near = tgt.clone().addScaledVector(hd, -(cfg.back || 70)).addScaledVector(sd, cfg.side || 0).add(new THREE.Vector3(0, cfg.camH || 34, 0));
+    const look = tgt.clone().addScaledVector(hd, cfg.lead || 30).setY(cfg.lookY || 6);
+    const over = new THREE.Vector3(CEN.x + fitDist(cfg.zoom || 1.0) * Math.cos(cfg.elev || 0.95) * Math.cos(cfg.overAz || -1.57), fitDist(cfg.zoom || 1.0) * Math.sin(cfg.elev || 0.95),
+      CEN.z + fitDist(cfg.zoom || 1.0) * Math.cos(cfg.elev || 0.95) * Math.sin(cfg.overAz || -1.57));
+    const k = ease((f - (F0 - 20)) / 30) * (1 - ease((f - F1) / 45));
+    camera.position.copy(over.clone().lerp(near, k)); camera.lookAt(CEN.clone().lerp(look, k));
+    camera.updateMatrixWorld();
+    for (const tg of tags) {                         // one callout at a time: in after the top, out 160 points later
+      const pp = project(tg.anchor), w = tg.el.offsetWidth / 2 + 20;
+      tg.el.style.left = Math.min(W - w, Math.max(w, pp.x)) + "px"; tg.el.style.top = Math.max(TOP + 110, pp.y) + "px";
+      const on = ease((fa - tg.call.i) / 20) * (1 - ease((fa - tg.call.i - (cfg.tagHold || 160)) / 20)) * (1 - ease((f - F1 + 10) / 10));
+      tg.el.style.opacity = pp.vis ? on : 0;
+    }
+    if (f >= F0 && f < F1 + 5) {
+      const g = f >= F1 ? S.gap_final : val(G, fa), lead = g >= 0 ? 0 : 1, lvl = Math.abs(g) < 0.005;
+      const ta = Math.min(lapA, t), tb = f >= F1 ? lapB : ta + g;
+      hud.style.opacity = 1;
+      hud.innerHTML = (lvl ? `<div class="big" style="font-size:72px;color:#8A93A3">LEVEL</div>`
+        : `<div class="big" style="font-size:72px;color:${S.drivers[lead].color}">${Math.abs(g).toFixed(2)}<span class="unit"> S</span>` +
+          `<span style="font-size:30px;font-weight:300;color:#F2F4F7;margin-left:18px"><b style="color:${S.drivers[lead].color};font-weight:600">${S.drivers[lead].code}</b> AHEAD</span></div>`) +
+        `<div class="row" style="margin-top:12px;font-size:28px"><b style="color:${CA};font-weight:600">${S.drivers[0].code}</b> ${clock(ta)}` +
+        `<span style="display:inline-block;width:60px"></span><b style="color:${CB};font-weight:600">${S.drivers[1].code}</b> ${clock(tb)}</div>`;
+    } else hud.style.opacity = 0;
+    endText(f);
+  };
+}
+
 // ================================================================ race modes
 const TEAMMATE = {};
 function carColors(cars) {                         // teammates share a colour: the second car (by code) goes champagne
