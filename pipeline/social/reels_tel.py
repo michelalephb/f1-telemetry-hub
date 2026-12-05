@@ -3872,6 +3872,36 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
                    "📐 Positions: F1 live timing position data via FastF1, shown faster than real time.",
                    "💬 Who are you backing this weekend?")
         cap = cap.replace("📊 Data: OpenF1.", "📊 Data: F1 live timing via FastF1, race control messages, FIA.")
+    elif kind.startswith("avgtel_"):             # average long run telemetry (Michel, 5 Dec 2026)
+        from . import avgtel
+        fp = kind.split("_")[-1]
+        if fp not in FP_NAMES:
+            return None
+        try:
+            D = avgtel.data_ff1(p.season, p.event, fp)
+        except Exception as e:
+            log.warning("%s: data not in: %s", kind, e)
+            return None
+        if len(D["drivers"]) < 3:
+            return None
+        log.info("AVGTEL_JSON " + json.dumps(D, separators=(",", ":")))
+        FP = fp.upper()
+        avgtel.reel(p, D, video, [f"{FP} race runs:", "the average lap, overlaid"], f"{name} {FP}, average long run lap",
+                    src="Every lap of each driver's longest run, averaged. FastF1 (official timing). Fuel loads unknown")
+        R = D["drivers"]
+        lead = R[0]["mean_s"]
+        lines = [f"{k + 1}. {drv(r['code'], p.colors)} {lap_time(round(r['mean_s'] * 1000))} average over {r['n']} laps "
+                 f"on {r['compound'].lower()}s" + ("" if k == 0 else f" (+{r['mean_s'] - lead:.3f})") for k, r in enumerate(R)]
+        bg = avgtel.biggest_gain(D, avgtel.points(D))
+        where = (f"📍 Where {bg['ref']} pulls away from {bg['over']}: from {bg['from']} to {bg['to']}, {bg['gain']:.3f} s a lap."
+                 if bg and bg["gain"] > 0.02 else "")
+        cap = _cap(p, kind, f"📈 {FP} at {name}: every lap of each driver's longest run, averaged into one lap. "
+                            "Speed on top, time gap underneath, stops at the fastest and slowest points of the lap.",
+                   "\n".join(lines), where,
+                   "🔎 Practice: fuel loads and engine modes are unknown, so read this as a hint for Sunday, not a verdict.",
+                   "📐 Runs of 6+ timed laps on one set; pit laps and laps more than 3% off the run's pace left out.",
+                   "💬 Who are you backing this weekend?")
+        cap = cap.replace("📊 Data: OpenF1.", "📊 Data: FastF1 (official timing).")
     elif kind.startswith("story_spec_"):         # narrated story Reel written by Agent Binotto from checked sources
         from . import story_reel
         spec = json.loads((Path(__file__).parent / "stories" / f"{kind[len('story_spec_'):]}.json").read_text())
