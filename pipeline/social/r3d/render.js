@@ -14,7 +14,9 @@ const path = require("path");
   await page.goto(`http://127.0.0.1:8765/scene.html?cfg=${path.basename(cfgPath)}`);
   await page.waitForFunction(() => window.ready === true, null, { timeout: 60000 });
   await page.evaluate(() => document.fonts.ready);
-  const frames = only ? only.split(",").map(Number) : [...Array(cfg.frames).keys()];
+  const total = (await page.evaluate(() => window.FRAMES || 0)) || cfg.frames;   // a mode may time its own film
+  console.log(`frames: ${total}`);
+  const frames = only ? only.split(",").map(Number) : [...Array(total).keys()];
   const t0 = Date.now();
   for (const f of frames) {
     await page.evaluate((f) => window.renderFrame(f), f);

@@ -144,7 +144,7 @@ def main(path, a, b, out):
            "x": [round(float(v), 2) for v in xa], "y": [round(float(v), 2) for v in ya], "len_m": float(lap_m),
            "gap": [round(float(v), 4) for v in gap], "va": [round(float(v), 1) for v in va], "vb": [round(float(v), 1) for v in vb],
            "ta": [round(float(v), 3) for v in ta], "tb": [round(float(v), 3) for v in tb],
-           "mini": mini, "tops": tops, "sector_i": anc_i,
+           "mini": mini, "tops": tops, "sector_i": anc_i, "both_flat": [bool(v) for v in keep],
            "removed": {a: A["removed"], b: B["removed"]}, "holes": {a: A["holes"], b: B["holes"]}}
     json.dump(res, open(out, "w"))
     print(f"{a} {A['official']:.3f} vs {b} {B['official']:.3f}: gap {off:.3f} s; removed {a} {A['removed']}, {b} {B['removed']}")
