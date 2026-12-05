@@ -1,0 +1,15 @@
+{
+ "season": 2026,
+ "round": 23,
+ "url": "https://raw.githubusercontent.com/michelalephb/f1-telemetry-hub/53f2d745f768be5b1459f401130d6e5c2c2fd5dc/prebuilt/f1th_reel_power_duel_q_had_ant_yas_20261205_v02.mp4",
+ "sha256": "a4d172e02abd17b8cdead6a437e910d140dc0d5055facabde1ad4a2edc3cbad2",
+ "approved": "Michel, in chat, 5 Dec 2026 ~9 AM PT: approved \"Power duel HAD vs ANT\" (slot 3:31 PM PT); file rebuilt from the same lap logs after the 8:35 AM preview was lost, sent to him before posting",
+ "caption": [
+  "⚡ Hadjar vs Antonelli, Q3 in Abu Dhabi. Pole by 0.117 s.",
+  "🩵 ANT is quicker on all five flat out sections up to Turn 12, about 0.25 s in total. 328 km/h against 323 km/h at the top of the back straight.",
+  "🔵 HAD takes about 0.24 s back through the braking zones and corners: T1, T5, T6 and T12 to T14. T9 goes to ANT.",
+  "🏁 Level with 500 m to go. From there to the line HAD gains about 0.13 s. Last speed reading before the line: 226 km/h against 214 km/h.",
+  "📏 Official sectors: S1 ANT by 0.025 s, S2 HAD by 0.031 s, S3 HAD by 0.111 s.",
+  "📐 Lap and sector times: official timing. Splits inside a sector: OpenF1 telemetry, about 4 samples a second, good to about 0.03 s. Speed shows power, drag and battery use together, so this is where the time went, not a dyno."
+ ]
+}
