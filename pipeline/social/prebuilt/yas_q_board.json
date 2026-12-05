@@ -1,0 +1,12 @@
+{
+ "season": 2026,
+ "round": 23,
+ "url": "https://raw.githubusercontent.com/michelalephb/f1-telemetry-hub/7031288f2d79cdba2ba3eec1a5e74ec7350940c9/prebuilt/f1th_reel_board_q_yas_20261205_v02.mp4",
+ "sha256": "332be3bdece8a028751ed9f1e7dfad0456c0a8abfcb400cc78f93306c0e727a2",
+ "approved": "Michel, in chat, 5 Dec 2026 ~9 AM PT: approved \"Q3 board\" for posting, then \"Post when done\" for the rebuilt file (the 8:35 AM preview file was lost with its chat; same lap logs, same method)",
+ "caption": [
+  "📊 Q3 in Yas Marina, the top 4 laps on one board.",
+  "🔵 HAD 1:23.956: 61.9% full throttle, top 323 km/h\n🩵 ANT 1:24.073: 60.9% full throttle, top 328 km/h\n🩵 RUS 1:24.160: 63.2% full throttle, top 328 km/h\n🔵 VER 1:24.164: 63.2% full throttle, top 323 km/h",
+  "📐 Throttle, brake and top speed: OpenF1 telemetry. Lap times: official qualifying."
+ ]
+}
