@@ -73,12 +73,13 @@ class Res:
 
 class Q:
     def __init__(self, db, name):
-        self.db, self.name, self.row = db, name, None
+        self.db, self.name, self.filters = db, name, []
 
     def select(self, *_):
         return self
 
-    def eq(self, *_):
+    def eq(self, k, v):
+        self.filters.append((k, v))
         return self
 
     def gte(self, *_):
@@ -91,7 +92,10 @@ class Q:
         return self
 
     def execute(self):
-        return Res(self.db.get(self.name, []))
+        rows = self.db.get(self.name, [])
+        if self.name == "ig_dms":
+            rows = [r for r in rows if all(r.get(k) == v for k, v in self.filters)]
+        return Res(rows)
 
 
 class SB:
@@ -118,28 +122,43 @@ class FakeUp:
         return {"success": True, "message_id": f"m_{cid}"}
 
 
-def test_dry_run_plans_and_sends_nothing(monkeypatch):
+def approve(sb, *ids):
+    for r in sb.db["ig_dms"]:
+        if r["comment_id"] in ids:
+            r["status"] = "approved"
+
+
+def test_only_approved_rows_are_ever_sent(monkeypatch):
     _real_urls(monkeypatch)
     sb, up = SB(), FakeUp()
     rep = dms.run(sb, up, live=False, limit=10, now=NOW)
     assert up.sent == [] and rep["planned"] == 3
     assert {r["status"] for r in sb.db["ig_dms"]} == {"planned"}
-    # planned rows do not block the live run
+    rep = dms.run(sb, up, live=True, limit=10, now=NOW)     # live, nothing approved: nothing sent
+    assert up.sent == [] and rep["planned"] == 0             # and planned rows are not planned twice
+    approve(sb, "c4", "c1")
     rep = dms.run(sb, up, live=True, limit=10, now=NOW)
-    assert rep["sent"] == 3 and {r["status"] for r in sb.db["ig_dms"]} == {"sent"}
+    assert [cid for cid, _, _ in up.sent] == ["c4", "c1"] and rep["sent"] == 2
     assert all(m == dms.DM_TEXT for _, m, _ in up.sent)
+    st = {r["comment_id"]: r["status"] for r in sb.db["ig_dms"]}
+    assert st == {"c4": "sent", "c1": "sent", "c8": "planned"}
     assert dms.run(sb, up, live=True, limit=10, now=NOW)["sent"] == 0    # never twice
 
 
-def test_limit_daily_cap_and_failures(monkeypatch):
+def test_limit_daily_cap_failures_and_window(monkeypatch):
     _real_urls(monkeypatch)
     sb, up = SB(), FakeUp(limit_after=1, fail=("c4",))
+    dms.run(sb, up, live=False, limit=10, now=NOW)
+    approve(sb, "c4", "c8", "c1")
     rep = dms.run(sb, up, live=True, limit=2, now=NOW)
     st = {r["comment_id"]: r["status"] for r in sb.db["ig_dms"]}
-    assert st == {"c4": "failed", "c8": "sent"} and rep["sent"] == 1 and rep["failed"] == 1   # limit 2 tried
+    assert st == {"c4": "failed", "c8": "sent", "c1": "approved"} and rep["sent"] == 1 and rep["failed"] == 1
     rep = dms.run(sb, up, live=True, limit=10, now=NOW)
-    assert rep["stopped"] == "daily limit"
-    assert next(r for r in sb.db["ig_dms"] if r["comment_id"] == "c1")["error"].startswith("daily limit")
+    c1 = next(r for r in sb.db["ig_dms"] if r["comment_id"] == "c1")
+    assert rep["stopped"] == "daily limit" and c1["status"] == "approved" and c1["error"].startswith("daily limit")
+    later = NOW + timedelta(days=8)                          # out of the window: never sent
+    rep = dms.run(sb, FakeUp(), live=True, limit=10, now=later)
+    assert rep["sent"] == 0
 
 
 class Http:
