@@ -4222,8 +4222,9 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
         ahead, gap = (off["ahead"], off["gap"]) if D.get("official") else (a_ if g_end >= 0 else b_, abs(g_end))
         behind = b_ if ahead == a_ else a_
         led = sum(1 for g in D["gap"]["s"] if (g > 0) == (behind == a_) and g != 0)   # laps the one who lost out ended ahead
-        hook = ([f"{behind} ahead for {led} laps.", f"{ahead} wins by {gap:.0f} s." if D["official"].get("won") else f"{ahead} finishes {gap:.0f} s clear."]
-                if D.get("official") and led >= 0.3 * D["laps"] and gap >= 2 else [f"{a_} vs {b_}: race pace.", "Watch the gap open."])
+        gs = f"{gap:.1f}" if gap < 10 else f"{gap:.0f}"          # Yas Marina 2026: VER by 1.672 s reads "1.7 s", not "2 s"
+        hook = ([f"{behind} ahead for {led} laps.", f"{ahead} wins by {gs} s." if D["official"].get("won") else f"{ahead} finishes {gs} s clear."]
+                if D.get("official") and led >= 0.3 * D["laps"] and gap >= 0.5 else [f"{a_} vs {b_}: race pace.", "Watch the gap move."])
         flips = pace_duel_flips(D)
         race_pace_duel(p, D, video, hook, f"{name} {p.season}, {a_} vs {b_}, race pace")
         quick, slow = (a_, b_) if S_["med_a"] <= S_["med_b"] else (b_, a_)

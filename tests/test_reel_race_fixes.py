@@ -301,3 +301,10 @@ def test_race_stints_applies_the_fix_only_at_that_race():
     assert yas[0]["compound"] == "SOFT" and yas[5]["compound"] == "MEDIUM"
     other = race_stints(OC("Lusail"), 1, 2026, 150)
     assert other[0]["compound"] == "UNKNOWN" and other[0]["lap_end"] == 14
+
+
+def test_official_race_gap_yas_marina_2026_from_the_checked_report():
+    from types import SimpleNamespace
+    from pipeline.social.reels_tel import official_race_gap
+    p = SimpleNamespace(title="YAS MARINA", season=2026, round=23)
+    assert official_race_gap(p, "VER", "PIA") == {"ahead": "VER", "gap": 1.672, "won": True}
