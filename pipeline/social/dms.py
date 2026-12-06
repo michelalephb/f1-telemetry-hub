@@ -10,7 +10,10 @@ Rules:
 - live sends only when social_settings.dms_enabled is true and the run is not a dry run;
 - the public repo's Actions logs never show a commenter: names go to ig_dms (service role only), logs carry counts.
 
-Every run writes new commenters to ig_dms as 'planned'. Michel approves rows (status 'approved'); only those
+Inbox: people who DM us get one reply with the link (DM_REPLY_TEXT), once per person ever, only while
+Instagram's 24 hour window is open (INBOX_WINDOW), and never when we already answered them last.
+
+Every run writes new commenters and new inbox writers to ig_dms as 'planned'. Michel approves rows (status 'approved'); only those
 are ever sent, oldest first, while still inside the window. Dry run: nothing is sent.
 """
 from __future__ import annotations
@@ -30,6 +33,10 @@ SITE = "https://f1telemetryhub.com"
 # Exact text Michel approves before the first live send. Changing it needs his OK again.
 DM_TEXT = ("Thanks for watching. Every session this season, lap by lap and corner by corner, "
            "is live at f1telemetryhub.com")
+# Reply to someone who wrote to us first. Same rule: Michel approves the exact text.
+DM_REPLY_TEXT = ("Thanks for the message. Every session this season, lap by lap and corner by corner, "
+                 "is live at f1telemetryhub.com")
+INBOX_WINDOW = timedelta(hours=22)       # Instagram: 24 h after their last message; 2 h margin
 BUTTONS = [{"title": "Open the telemetry", "url": SITE}]   # Upload-Post: up to 3, title 20 characters max
 DONE = ("sending", "sent", "skipped")    # a comment or person in one of these is never sent again
 PAGES_MAX = 20
@@ -104,6 +111,38 @@ def candidates(posts: list[dict], fetch, rows: list[dict], now: datetime, own: s
     return out
 
 
+def inbox_candidates(fetch, rows: list[dict], now: datetime, own: str) -> list[dict]:
+    """People whose latest message to us is unanswered and still inside the 24 h window, one per person,
+    never someone who already got a DM from us. fetch(cursor) -> one page of conversations."""
+    done_c, done_p = blocked(rows)
+    seen, out, cursor = set(), [], None
+    for _ in range(PAGES_MAX):
+        page = fetch(cursor)
+        for conv in page.get("conversations") or []:
+            msgs = [m for m in ((conv.get("messages") or {}).get("data") or []) if parse_ts(m.get("created_time"))]
+            if not msgs:
+                continue
+            last = max(msgs, key=lambda m: parse_ts(m["created_time"]))
+            frm = last.get("from") or {}
+            name = frm.get("username") or ""
+            if name.lower() == own:
+                continue                             # we (or Michel) answered last
+            ts = parse_ts(last["created_time"])
+            uid, key = str(frm.get("id") or ""), f"dm_{last.get('id')}"
+            if now - ts > INBOX_WINDOW or not uid or uid in done_p or uid in seen or key in done_c:
+                continue
+            seen.add(uid)
+            out.append({"comment_id": key, "commenter_id": uid, "commenter_username": name,
+                        "post_permalink": "dm", "commented_at": ts.isoformat(), "source": "dm",
+                        "their_text": (last.get("message") or "")[:200]})
+        pg = page.get("pagination") or {}
+        if not pg.get("has_more") or not pg.get("next_cursor"):
+            break
+        cursor = pg["next_cursor"]
+    out.sort(key=lambda r: r["commented_at"])
+    return out
+
+
 # ---------------------------------------------------------------- store
 
 def recent_posts(sb, now: datetime) -> list[dict]:
@@ -135,7 +174,8 @@ def approved(sb, now: datetime) -> list[dict]:
     out = []
     for r in res.data or []:
         ts = parse_ts(r.get("commented_at"))
-        if ts and now - ts <= WINDOW:
+        win = INBOX_WINDOW if r.get("source") == "dm" else WINDOW
+        if ts and now - ts <= win:
             out.append(r)
     out.sort(key=lambda r: r["commented_at"])
     return out
@@ -149,15 +189,20 @@ def run(sb, up: UploadPost, live: bool, limit: int, now: datetime | None = None)
     rows = dm_rows(sb)
     known = {r["comment_id"] for r in rows}
     todo = candidates(posts, lambda url, after: up.comments(url, after), rows, now, own_handle())
+    try:
+        since = (now - timedelta(hours=24)).isoformat()
+        todo += inbox_candidates(lambda cur: up.conversations(since, cur), rows, now, own_handle())
+    except Exception as e:                       # the inbox failing must not stop the comment replies
+        log.warning("inbox not read: %s", str(e)[:200])
     new = [r for r in todo if r["comment_id"] not in known]
     for r in new:
-        save(sb, r | {"status": "planned", "message": DM_TEXT})
+        save(sb, r | {"status": "planned", "message": DM_REPLY_TEXT if r.get("source") == "dm" else DM_TEXT})
     report = {"posts": len(posts), "candidates": len(new), "planned": len(new), "sent": 0, "failed": 0,
               "stopped": None}
     if not live:
         return report
     _, done_p = blocked(rows)
-    keys = ("comment_id", "commenter_id", "commenter_username", "post_permalink", "commented_at")
+    keys = ("comment_id", "commenter_id", "commenter_username", "post_permalink", "commented_at", "source")
     for full in approved(sb, now):
         if report["sent"] + report["failed"] >= limit:
             break
@@ -165,9 +210,12 @@ def run(sb, up: UploadPost, live: bool, limit: int, now: datetime | None = None)
         if r["commenter_id"] in done_p:
             save(sb, r | {"status": "skipped", "error": "person already messaged"})
             continue
-        save(sb, r | {"status": "sending", "message": DM_TEXT, "error": None})
+        dm = r.get("source") == "dm"
+        text = DM_REPLY_TEXT if dm else DM_TEXT
+        save(sb, r | {"status": "sending", "message": text, "error": None})
         try:
-            res = up.private_reply(r["comment_id"], DM_TEXT, BUTTONS)
+            res = (up.send_dm(r["commenter_id"], DM_REPLY_TEXT, BUTTONS) if dm
+                   else up.private_reply(r["comment_id"], DM_TEXT, BUTTONS))
         except DailyLimit as e:
             save(sb, r | {"status": "approved", "error": f"daily limit: {e}"})   # stays approved: next run
             report["stopped"] = "daily limit"

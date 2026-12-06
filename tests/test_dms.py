@@ -212,3 +212,59 @@ def test_stories_are_skipped_and_one_bad_post_does_not_stop_the_run():
         return fetcher()(url, after)
     out = dms.candidates(POSTS, flaky, [], NOW, "f1telemetryhub")
     assert [r["comment_id"] for r in out] == ["c8", "c7"]          # post a unreadable, post b still answered
+
+
+def conv(cid, msgs):
+    return {"id": cid, "messages": {"data": [
+        {"id": mid, "created_time": ts(h), "from": {"id": uid, "username": name}, "message": text}
+        for mid, uid, name, h, text in msgs]}}
+
+
+INBOX = {"conversations": [
+    conv("k1", [("m1", "u7", "fan_seven", 3, "where can I see the full data?")]),
+    conv("k2", [("m2", "u8", "fan_eight", 5, "hi"), ("m3", "me", "f1telemetryhub", 4, "hey!")]),   # we answered
+    conv("k3", [("m4", "u9", "fan_nine", 30, "old message")]),                                      # window shut
+    conv("k4", [("m5", "u1", "fan_one", 1, "thanks for the link")]),                                # already DMed
+], "pagination": {"has_more": False}}
+
+
+def test_inbox_replies_only_unanswered_open_windows_and_new_people():
+    rows = [{"comment_id": "c1", "commenter_id": "u1", "status": "sent"}]
+    out = dms.inbox_candidates(lambda cur: INBOX, rows, NOW, "f1telemetryhub")
+    assert [(r["comment_id"], r["commenter_username"], r["source"]) for r in out] == [("dm_m1", "fan_seven", "dm")]
+    assert out[0]["their_text"] == "where can I see the full data?"
+
+
+class InboxUp(FakeUp):
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.dms = []
+
+    def conversations(self, since, cursor):
+        return INBOX
+
+    def send_dm(self, rid, msg, buttons):
+        self.dms.append((rid, msg))
+        return {"success": True, "message_id": "d1"}
+
+
+def test_inbox_reply_needs_approval_and_uses_its_own_text(monkeypatch):
+    _real_urls(monkeypatch)
+    sb, up = SB(), InboxUp()
+    dms.run(sb, up, live=True, limit=10, now=NOW)
+    row = next(r for r in sb.db["ig_dms"] if r["comment_id"] == "dm_m1")
+    assert row["status"] == "planned" and up.dms == []
+    approve(sb, "dm_m1")
+    dms.run(sb, up, live=True, limit=10, now=NOW)
+    assert up.dms == [("u7", dms.DM_REPLY_TEXT)] and up.sent == []
+    approve(sb, "c4")                                  # planned rows rebuilt from ig_dms keep their source
+    later = NOW + timedelta(hours=23)                  # the inbox window (22 h) has shut, the comment one has not
+    sb.db["ig_dms"].append({"comment_id": "dm_x", "commenter_id": "u99", "status": "approved", "source": "dm",
+                            "commented_at": NOW.isoformat(), "post_permalink": "dm"})
+    dms.run(sb, up, live=True, limit=10, now=later)
+    assert [c for c, _, _ in up.sent] == ["c4"] and len(up.dms) == 1
+
+
+def test_reply_text_has_no_dashes():
+    for t in (dms.DM_TEXT, dms.DM_REPLY_TEXT):
+        assert not any(ch in t for ch in "-–—")
