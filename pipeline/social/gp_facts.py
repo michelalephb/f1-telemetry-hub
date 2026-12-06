@@ -682,6 +682,28 @@ SESSION_NEWS: dict = {
             ],
         },
     },
+    "YAS MARINA": {
+        2026: {
+            "R": [
+                {
+                    "session": "R", "session_name": "Race", "when": "Sun 6 Dec, Yas Marina", "color": "#4781D7",
+                    "title": "Verstappen wins Abu Dhabi",
+                    "subtitle": "From P4 on the grid, past Piastri on the penultimate lap",
+                    "standings": [["VER", "58 laps"], ["PIA", "+1.672"], ["ANT", "+2.315"], ["NOR", "+8.790"], ["RUS", "+9.533"],
+                                  ["HAM", "+15.802"], ["LEC", "+17.050"], ["HAD", "+23.772"]],
+                    "notes": ["Verstappen won by 1.672s from P4 on the grid; two stops, softs for the last stint",
+                              "Piastri one stop, passed on the penultimate lap",
+                              "VSC on lap 1 and lap 38; no safety car",
+                              "Provisional: Norris summoned to the stewards over Turn 6 with Russell"],
+                    "source": "Sources: formula1.com race report, GrandPrix.com race notes, 6 Dec 2026",
+                    "sources": [
+                        "https://www.formula1.com/en/latest/article/verstappen-storms-to-sensational-victory-over-piastri-in-abu-dhabi-thriller.4tjWMYdxUNZVi4Rh1DttkW",
+                        "https://www.grandprix.com/races/abu-dhabi-gp-2026-race-notes.html",
+                    ],
+                },
+            ],
+        },
+    },
 }
 
 
