@@ -10,7 +10,8 @@ Rules:
 - live sends only when social_settings.dms_enabled is true and the run is not a dry run;
 - the public repo's Actions logs never show a commenter: names go to ig_dms (service role only), logs carry counts.
 
-Dry run: the candidates are written to ig_dms as 'planned' (for Michel's review), nothing is sent.
+Every run writes new commenters to ig_dms as 'planned'. Michel approves rows (status 'approved'); only those
+are ever sent, oldest first, while still inside the window. Dry run: nothing is sent.
 """
 from __future__ import annotations
 
@@ -128,29 +129,54 @@ def enabled(sb) -> bool:
 
 # ---------------------------------------------------------------- run
 
+def approved(sb, now: datetime) -> list[dict]:
+    """Rows Michel approved (status 'approved'), still inside the reply window, oldest comment first."""
+    res = sb.table("ig_dms").select("*").eq("status", "approved").execute()
+    out = []
+    for r in res.data or []:
+        ts = parse_ts(r.get("commented_at"))
+        if ts and now - ts <= WINDOW:
+            out.append(r)
+    out.sort(key=lambda r: r["commented_at"])
+    return out
+
+
 def run(sb, up: UploadPost, live: bool, limit: int, now: datetime | None = None) -> dict:
+    """Every run writes new commenters to ig_dms as 'planned' (for Michel). A live run then sends only to
+    rows Michel moved to 'approved': nobody gets a DM he has not seen."""
     now = now or datetime.now(timezone.utc)
     posts = recent_posts(sb, now)
     rows = dm_rows(sb)
+    known = {r["comment_id"] for r in rows}
     todo = candidates(posts, lambda url, after: up.comments(url, after), rows, now, own_handle())
-    report = {"posts": len(posts), "candidates": len(todo), "planned": 0, "sent": 0, "failed": 0, "stopped": None}
+    new = [r for r in todo if r["comment_id"] not in known]
+    for r in new:
+        save(sb, r | {"status": "planned", "message": DM_TEXT})
+    report = {"posts": len(posts), "candidates": len(new), "planned": len(new), "sent": 0, "failed": 0,
+              "stopped": None}
     if not live:
-        for r in todo:
-            save(sb, r | {"status": "planned", "message": DM_TEXT})
-        report["planned"] = len(todo)
         return report
-    for r in todo[:limit]:
+    _, done_p = blocked(rows)
+    keys = ("comment_id", "commenter_id", "commenter_username", "post_permalink", "commented_at")
+    for full in approved(sb, now):
+        if report["sent"] + report["failed"] >= limit:
+            break
+        r = {k: full.get(k) for k in keys}
+        if r["commenter_id"] in done_p:
+            save(sb, r | {"status": "skipped", "error": "person already messaged"})
+            continue
         save(sb, r | {"status": "sending", "message": DM_TEXT, "error": None})
         try:
             res = up.private_reply(r["comment_id"], DM_TEXT, BUTTONS)
         except DailyLimit as e:
-            save(sb, r | {"status": "failed", "error": f"daily limit: {e}"})
+            save(sb, r | {"status": "approved", "error": f"daily limit: {e}"})   # stays approved: next run
             report["stopped"] = "daily limit"
             break
         except Exception as e:                   # Meta may have used the one reply: never retried
             save(sb, r | {"status": "failed", "error": str(e)[:500]})
             report["failed"] += 1
             continue
+        done_p.add(r["commenter_id"])
         save(sb, r | {"status": "sent", "message_id": str(res.get("message_id") or ""), "sent_at": now_iso()})
         report["sent"] += 1
     return report
