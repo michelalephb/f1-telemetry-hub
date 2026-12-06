@@ -330,3 +330,12 @@ def test_glitch_gap_lap_found_and_pit_drops_kept():
     for L in range(10, 30):
         base[2][L] += 22.0
     assert glitch_gap_laps(base) == {20}
+
+
+def test_official_final_labels_yas_marina_2026():
+    from types import SimpleNamespace
+    from pipeline.social.reels_tel import official_final
+    RR = {"trace": [{"code": c} for c in ("VER", "PIA", "ANT", "NOR", "RUS", "HAM")],
+          "final": {"VER": "WIN", "PIA": "+1.7s", "ANT": "+2.3s", "NOR": "+8.8s", "RUS": "+9.6s", "HAM": "+15.8s"}}
+    official_final(SimpleNamespace(title="YAS MARINA", season=2026), RR)
+    assert RR["final"]["RUS"] == "+9.533s" and RR["final"]["PIA"] == "+1.672s" and len(RR["trace"]) == 6
