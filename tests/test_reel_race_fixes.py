@@ -231,6 +231,15 @@ def test_trace_winner_story_skips_pit_laps():
     W = trace_winner_story(rows, n, "VER")
     assert W["pits"] == [14, 34] and W["stint"] == 24
     assert W["worst_lap"] not in (1, 14, 15, 34, 35) and W["worst"] < 30
+    assert W["worst_lap"] >= 36                      # read in the final stint only
+
+
+def test_trace_winner_story_yas_marina_shape():
+    from pipeline.social.reels_tel import trace_winner_story
+    g = [0.0] * 13 + [3.0, 30.0, 16.0, 15.4] + [12.0] * 17 + [25.0, 9.8, 9.5, 9.0] + [5.0] * 19 + [0.0]
+    assert len(g) == 58
+    W = trace_winner_story([{"code": "VER", "gaps": g, "pits": [14, 34]}], 58, "VER")
+    assert (W["worst_lap"], round(W["worst"], 1), W["stint"]) == (36, 9.8, 24)
 
 
 def test_race_trace_to_the_winner_renders(tmp_path):
