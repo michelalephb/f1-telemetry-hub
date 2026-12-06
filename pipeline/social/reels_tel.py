@@ -2145,6 +2145,25 @@ def race_trace(p, rows: list[dict], laps: int, out: Path, hook: list[str], sub: 
     return r_.close()
 
 
+def official_final(p, RR: dict) -> None:
+    """Official classification from the checked session report (penalties, official gaps): keep the top trace rows
+    that match it and label them with the official gaps."""
+    from .gp_facts import SESSION_NEWS
+    off = [it for it in SESSION_NEWS.get(p.title, {}).get(p.season, {}).get("R", []) if it.get("title", "").lower().startswith(("verstappen wins",)) or
+           (it.get("standings") and "laps" in str(it["standings"][0][1]))]
+    if not off:
+        return
+    st = off[0]["standings"]
+    keep = []
+    for r, (code_, gap_) in zip(RR["trace"], st):
+        if r["code"] != code_:
+            break
+        keep.append(r)
+    if len(keep) >= 3:
+        RR["trace"] = keep
+        RR["final"] = {code_: ("WIN" if i == 0 else gap_ + "s") for i, (code_, gap_) in enumerate(st[:len(keep)])}
+
+
 def trace_winner_story(rows: list[dict], laps: int, ref: str) -> dict:
     """Numbers for the gap to the winner Reel: the ref driver's pit laps, the length of his final stint and his
     largest gap to the leader at a lap end in that final stint, away from his own pit laps (in lap and out lap).
@@ -3906,6 +3925,7 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
         except Exception as e:
             log.warning("%s: data not in: %s", kind, e)
             return None
+        official_final(p, RR)                    # official gaps at the flag (RUS +9.533, timing said 9.6)
         rows = RR["trace"]
         if len(rows) < 3 or ref_c not in [r["code"] for r in rows]:
             log.warning("%s: %s not in the top %d", kind, ref_c, len(rows))
@@ -3939,19 +3959,7 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
             return None
         log.info("RACEROWS_JSON " + json.dumps(RR, separators=(",", ":")))
         if kind == "race_trace":
-            from .gp_facts import SESSION_NEWS
-            off = [it for it in SESSION_NEWS.get(p.title, {}).get(p.season, {}).get("R", []) if it.get("title", "").lower().startswith(("verstappen wins",)) or
-                   (it.get("standings") and "laps" in str(it["standings"][0][1]))]
-            if off:                              # official classification (penalties): keep the top rows that match it
-                st = off[0]["standings"]
-                keep = []
-                for r, (code_, gap_) in zip(RR["trace"], st):
-                    if r["code"] != code_:
-                        break
-                    keep.append(r)
-                if len(keep) >= 3:
-                    RR["trace"] = keep
-                    RR["final"] = {code_: ("WIN" if i == 0 else gap_ + "s") for i, (code_, gap_) in enumerate(st[:len(keep)])}
+            official_final(p, RR)
             race_trace(p, RR["trace"], RR["n"], video, ["The race in", "15 seconds"], f"{name} {p.season}, gap to the leader, top {len(RR['trace'])}",
                        RR["final"])
             cap = _cap(p, kind, f"📈 {name} {p.season}, the gap to the leader lap by lap: " + ", ".join(
