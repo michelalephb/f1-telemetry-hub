@@ -1,5 +1,6 @@
 """Lusail 2026 race Reel fixes: VSC messages without a lap number, race pace teams."""
 from pipeline.social.reels_tel import RACE_PACE_TEAMS, _neutral_laps
+import numpy as np
 
 
 def test_neutral_laps_vsc_without_lap_number():
@@ -209,3 +210,38 @@ def test_topspeed_leader_is_not_towed(monkeypatch):
     D = rt.topspeed_data(OC(), 2025, 1)
     tows = {r["code"]: sum(q[2] for q in r["pts"]) for r in D["rows"]}
     assert tows == {"VER": 0, "PIA": 14, "NOR": 0}
+
+
+def _winner_rows():
+    n = 58
+    lap = np.arange(1, n + 1)
+    lead_ver = np.where(lap < 15, 0.0, np.where(lap < 35, 2.0 + 0.4 * (lap - 15), 10.0 - 0.42 * (lap - 35)))
+    lead_ver = np.clip(lead_ver, 0, None)
+    pia = np.where(lap >= 56, 1.7, 0.0)
+    rows = [{"code": "VER", "color": "#3671C6", "gaps": list(lead_ver), "pits": [14, 34]},
+            {"code": "PIA", "color": "#FF8000", "gaps": list(pia + 0.0), "pits": [35]},
+            {"code": "ANT", "color": "#27F4D2", "gaps": list(lead_ver * 0.5 + 2.3), "pits": [15, 33]}]
+    return rows, n
+
+
+def test_trace_winner_story_skips_pit_laps():
+    from pipeline.social.reels_tel import trace_winner_story
+    rows, n = _winner_rows()
+    rows[0]["gaps"][14] = 30.0                     # in lap spike on lap 15 (out lap of the lap 14 stop) is skipped
+    W = trace_winner_story(rows, n, "VER")
+    assert W["pits"] == [14, 34] and W["stint"] == 24
+    assert W["worst_lap"] not in (1, 14, 15, 34, 35) and W["worst"] < 30
+
+
+def test_race_trace_to_the_winner_renders(tmp_path):
+    import shutil
+    import pytest
+    if shutil.which("ffmpeg") is None:             # CI runners have no ffmpeg; render checked locally
+        pytest.skip("ffmpeg not installed")
+    from pipeline.social.reels_tel import race_trace
+    from tests.test_social import preview_fixture
+    rows, n = _winner_rows()
+    out = race_trace(preview_fixture(), rows, n, tmp_path / "rt.mp4", ["Lap 37: VER 10 s off the lead.", "Then the final stint."],
+                     "Test, gap to the winner", {"VER": "WIN", "PIA": "+1.7s", "ANT": "+2.3s"},
+                     ref="VER", events=[(14, "VER PITS"), (34, "VER PITS")], box=(34, "FINAL STINT · 24 LAPS"))
+    assert out.exists() and out.stat().st_size > 10_000

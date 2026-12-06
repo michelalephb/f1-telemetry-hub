@@ -2015,10 +2015,15 @@ def _spread(tags, top, gap_frac: float = 0.045):
 
 
 def race_trace(p, rows: list[dict], laps: int, out: Path, hook: list[str], sub: str, final: dict[str, str],
-               src: str = "Gaps: official lap timing. Pit stops: official timing", mark: str | None = None) -> Path:
+               src: str = "Gaps: official lap timing. Pit stops: official timing", mark: str | None = None,
+               ref: str | None = None, events: list | None = None, box: tuple | None = None) -> Path:
     """The race in one chart (Michel, 21 Nov): each driver's gap to the leader draws itself lap by lap, pit stops
     pop as dots, a big lap counter ticks, and it ends on the official finishing gaps. rows: [{code, color,
-    gaps: seconds behind the leader at the end of each lap (len laps), pits: [lap numbers]}], leader first."""
+    gaps: seconds behind the leader at the end of each lap (len laps), pits: [lap numbers]}], leader first.
+    ref: measure every gap to this driver instead of the leader (gap to the winner, FDataAnalysis reference sent by
+    Michel, 6 Dec): his line is flat, cars ahead of him sit above it, labels say AHEAD or BEHIND (no minus signs).
+    events: [(lap, label)] dashed lines that appear when the film reaches them; box: (first lap, label) shades the
+    laps from there to the flag."""
     P.set_event(p)
     used, cols = set(), []
     for r in rows:                                                # team mate: a lighter shade of the team colour
@@ -2029,18 +2034,39 @@ def race_trace(p, rows: list[dict], laps: int, out: Path, hook: list[str], sub: 
         cols.append(cc)
         used.add((r.get("color") or P.CYAN).lower())
     G = [np.array(r["gaps"], float) for r in rows]
-    racing = [np.delete(g, [pp - 1 for pp in r.get("pits", [])] + [pp for pp in r.get("pits", []) if pp < len(g)]) for r, g in zip(rows, G)]
+    ref_pits = []
+    if ref:
+        R0 = next(np.array(r["gaps"], float) for r in rows if r["code"] == ref)
+        ref_pits = next(r.get("pits", []) for r in rows if r["code"] == ref)
+        G = [g - R0 for g in G]
+    def _pit_idx(pits, n):
+        return [pp - 1 for pp in pits if 0 < pp <= n] + [pp for pp in pits if pp < n]
+    racing = [np.delete(g, sorted(set(_pit_idx(r.get("pits", []), len(g)) + _pit_idx(ref_pits, len(g))))) for r, g in zip(rows, G)]
     top = max(5.0, float(np.nanmax([g.max() for g in racing])) * 1.15)   # scale on racing gaps; pit dips run off the bottom
+    up = max(5.0, float(np.nanmax([(-g).max() for g in racing])) * 1.15) if ref else top * 0.04
     c = _card(p)
     _hook(c, hook, sub, y0=0.83)
     if mark:
         c.text(0.5, 0.712, mark, 13, color=P.GOLD, weight=700, track=True)
     ax = c.fig.add_axes([0.10, 0.30, 0.72, 0.39])
-    ax.set_xlim(1, laps), ax.set_ylim(top, -top * 0.04)          # leader on top, further back = lower
+    ax.set_xlim(1, laps), ax.set_ylim(top, -up)                  # leader (or ref) on top, further back = lower
     ax.axis("off")
-    for gl in np.arange(0, top, 5 if top < 40 else 10):
+    step = 5 if max(top, up) < 40 else 10
+    grid = np.arange(0, top, step) if not ref else np.concatenate([-np.arange(step, up, step)[::-1], np.arange(0, top, step)])
+    for gl in grid:
         ax.axhline(gl, color="#1A2130", lw=1, zorder=0)
-        ax.text(0.6, gl, f"{gl:.0f}s" if gl else "LEADER", fontsize=11, color=P.MUTED, family=P.FONT, va="center", ha="right")
+        lab = ("LEADER" if not ref else ref) if gl == 0 else (f"{gl:.0f}s" if not ref else f"{abs(gl):.0f}s {'BEHIND' if gl > 0 else 'AHEAD'}")
+        ax.text(0.6, gl, lab, fontsize=11 if not ref else 9, color=P.MUTED, family=P.FONT, va="center", ha="right")
+    ev_art = []
+    for lap_e, lab_e in (events or []):
+        ln_e = ax.axvline(lap_e, color=P.GOLD, lw=1.6, ls=(0, (4, 4)), zorder=1, visible=False)
+        tx_e = ax.text(lap_e + laps * 0.01, -up * 0.92, lab_e, fontsize=11, color=P.GOLD, family=P.FONT, weight=700,
+                       va="top", visible=False)
+        ev_art.append((lap_e, ln_e, tx_e))
+    if box:
+        bx = ax.axvspan(box[0], laps, color=P.GOLD, alpha=0.07, zorder=0, visible=False)
+        bt = ax.text((box[0] + laps) / 2, top * 0.97, box[1], fontsize=12, color=P.GOLD, family=P.FONT, weight=700,
+                     ha="center", va="bottom", visible=False)
     lines = [ax.plot([], [], color=cc, lw=3.5, solid_capstyle="round", zorder=3)[0] for cc in cols]
     tags = [ax.text(0, 0, "", fontsize=15, color=cc, family=P.FONT, weight=700, va="center") for cc in cols]
     dots = [ax.plot([], [], "o", ms=9, color=cc, mec=P.BG if hasattr(P, "BG") else "#0B0E14", mew=2, zorder=4)[0] for cc in cols]
@@ -2059,21 +2085,38 @@ def race_trace(p, rows: list[dict], laps: int, out: Path, hook: list[str], sub: 
                 xs = np.append(xs, x)
                 ys = np.append(ys, g[k - 1] + (g[k] - g[k - 1]) * (x - k))
             ln.set_data(xs, ys)
-            tg.set_position((xs[-1] + laps * 0.012, min(ys[-1], top))), tg.set_text(r["code"])
+            tg.set_position((xs[-1] + laps * 0.012, min(max(ys[-1], -up), top))), tg.set_text(r["code"])
             pl = [pp for pp in r.get("pits", []) if pp <= x]
             dt.set_data(pl, [g[pp - 1] for pp in pl])
-        _spread(tags, top)
+        for lap_e, ln_e, tx_e in ev_art:
+            ln_e.set_visible(x >= lap_e), tx_e.set_visible(x >= lap_e)
+        if box:
+            bx.set_visible(x >= box[0]), bt.set_visible(x >= box[0])
+        _spread(tags, top + (up if ref else 0))
         lap_t.set_text(f"{min(k, laps)}/{laps}")
         r_.add(c.fig)
     for r, tg, g in zip(rows, tags, G):
-        tg.set_position((laps * 1.012, min(g[-1], top)))
+        tg.set_position((laps * 1.012, min(max(g[-1], -up), top)))
         tg.set_text(f"{r['code']} {final.get(r['code'], '')}".strip())
-    _spread(tags, top)
+    _spread(tags, top + (up if ref else 0))
     lap_t.set_text("FLAG")
     lap_t.set_color(P.GOLD)
     r_.add(c.fig, int(3.5 * FPS))
     plt.close(c.fig)
     return r_.close()
+
+
+def trace_winner_story(rows: list[dict], laps: int, ref: str) -> dict:
+    """Numbers for the gap to the winner Reel: the ref driver's pit laps, the length of his final stint and his
+    largest gap to the leader at a lap end, away from his own pit laps (in lap and out lap)."""
+    r = next(q for q in rows if q["code"] == ref)
+    g = np.array(r["gaps"], float)
+    pits = sorted(r.get("pits", []))
+    skip = {pp for pp in pits} | {pp + 1 for pp in pits} | {1}
+    ok = [L for L in range(1, len(g) + 1) if L not in skip and np.isfinite(g[L - 1])]
+    worst_lap = max(ok, key=lambda L: g[L - 1]) if ok else 1
+    return {"pits": pits, "stint": laps - pits[-1] if pits else laps, "worst": float(g[worst_lap - 1]) if ok else 0.0,
+            "worst_lap": int(worst_lap)}
 
 
 def stop_summary(rows: list[dict], laps: int) -> str:
@@ -3779,6 +3822,35 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
                    TITLE_NOTES.get(p.season, ""),
                    f"{drv(lead, p.colors)} {last[lead]:.0f} pts\n{drv(second, p.colors)} {last[second]:.0f} pts",
                    f"ℹ️ Official standings after round {pts[-1]['round']}.", "💬 Who are you backing this weekend?")
+    elif kind.startswith("race_trace_"):         # gap to the winner, e.g. race_trace_ver (FDataAnalysis reference, Michel, 6 Dec)
+        ref_c = kind.split("_")[2].upper()
+        try:
+            RR = race_rows(oc, p.season, ck)
+        except Exception as e:
+            log.warning("%s: data not in: %s", kind, e)
+            return None
+        rows = RR["trace"]
+        if len(rows) < 3 or ref_c not in [r["code"] for r in rows]:
+            log.warning("%s: %s not in the top %d", kind, ref_c, len(rows))
+            return None
+        log.info("RACEROWS_JSON " + json.dumps(RR, separators=(",", ":")))
+        W = trace_winner_story(rows, int(RR["n"]), ref_c)
+        won = rows[0]["code"] == ref_c
+        hook = ([f"Lap {W['worst_lap']}: {ref_c} {W['worst']:.0f} s off the lead.", "Then the final stint."]
+                if W["worst"] >= 3 else [f"{ref_c}: the race", "measured to him"])
+        events = [(pp, f"{ref_c} PITS") for pp in W["pits"]]
+        box = (W["pits"][-1], f"FINAL STINT · {W['stint']} LAPS") if W["pits"] else None
+        race_trace(p, rows, RR["n"], video, hook, f"{name} {p.season}, gap to {'the winner' if won else ref_c}, top {len(rows)}",
+                   RR["final"], ref=ref_c, events=events, box=box)
+        cap = _cap(p, kind, f"📈 {name} {p.season}, every gap measured to {'the winner, ' if won else ''}{drv(ref_c, p.colors)}, lap by lap. "
+                            f"Above his line: ahead of him. Below: behind.",
+                   (f"⏱️ Lap {W['worst_lap']}: {ref_c} {W['worst']:.1f} s behind the leader, his largest gap away from his own pit laps."
+                    if W["worst"] >= 3 else None),
+                   (f"🛞 {ref_c} pitted on lap " + " and lap ".join(str(q) for q in W["pits"]) +
+                    (f"; the final stint ran {W['stint']} laps." if W["pits"] else ".")) if W["pits"] else None,
+                   "🏁 At the flag: " + ", ".join(f"{r['code']} {RR['final'][r['code']]}" for r in rows) + ".",
+                   "📐 Gap at the end of every lap from official timing via OpenF1; dots are pit stops.",
+                   "💬 Who was your favourite driver today?")
     elif kind in ("race_trace", "tyre_stints"):  # the race in one chart / every strategy (Michel, 21 Nov)
         try:
             RR = race_rows(oc, p.season, ck)
