@@ -693,6 +693,27 @@ def test_unapproved_reel_is_held_with_a_preview_and_never_sent(tmp_path, monkeyp
     assert ok is False and not sent and saved[-1]["status"] == "held" and "preview https://example/pending/" in saved[-1]["error"]
 
 
+def test_held_reel_preview_refreshed_only_on_a_manual_rebuild(tmp_path, monkeypatch):
+    """A held Reel rebuilt by hand (a fix after the first preview) gets a new preview link and caption;
+    slot runs keep the held preview as it is (no new upload every run)."""
+    from pipeline.social import __main__ as m
+    saved, ups = [], []
+    monkeypatch.setattr(m, "approved", lambda sb, sid: False)
+    monkeypatch.setattr(m, "post_row", lambda sb, sid, kind, story: {"status": "held", "attempts": 1})
+    monkeypatch.setattr(m, "upload", lambda sb, local, remote: ups.append(remote) or f"https://example/{remote}")
+    monkeypatch.setattr(m, "save_row", lambda sb, row: saved.append(row) or row)
+    v = tmp_path / "v.mp4"
+    v.write_bytes(b"x")
+    built = {"video": v, "cover": None, "caption": "new caption"}
+    report = []
+    assert m.send_files(None, None, "2026_23_PREVIEW_REEL_X", "reel", "session", built, 2, {"checks": {}}, report) is False
+    assert not ups and not saved and report[-1]["status"] == "held for approval (already)"
+    assert m.send_files(None, None, "2026_23_PREVIEW_REEL_X", "reel", "session", built, 2,
+                        {"checks": {"manual": True}}, report) is False
+    assert len(ups) == 1 and saved[-1]["status"] == "held" and saved[-1]["caption"] == "new caption"
+    assert report[-1]["status"] == "held for approval (rebuilt)"
+
+
 def test_caption_keeps_race_week_question():
     """A race week caption keeps "who are you backing" although #RaceWeek in the tags reads like a session (23 Nov)."""
     from pipeline.social.captions import clean
