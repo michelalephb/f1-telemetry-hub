@@ -198,6 +198,37 @@ class UploadPost:
             raise IGError(f"upload-post comments: HTTP {r.status_code}: {r.text[:200]}")
         return r.json()
 
+    def conversations(self, since: str | None = None, cursor: str | None = None, limit: int = 50) -> dict:
+        """One page of Instagram DM conversations with their latest messages: {conversations: [{id,
+        participants: {data: [{id, username}]}, messages: {data: [{id, created_time, from: {id, username},
+        message}]}}], pagination: {next_cursor, has_more}} (docs.upload-post.com/api/instagram-dms)."""
+        params = {"platform": "instagram", "user": self.user, "limit": limit, "messages_limit": 5}
+        if since:
+            params["since"] = since
+        if cursor:
+            params["cursor"] = cursor
+        r = self.http.get(f"{UP_HOST}/uploadposts/dms/conversations", headers=self._headers(), params=params,
+                          timeout=60)
+        if r.status_code >= 400:
+            raise IGError(f"upload-post conversations: HTTP {r.status_code}: {r.text[:200]}")
+        return r.json()
+
+    def send_dm(self, recipient_id: str, message: str, buttons: list | None = None) -> dict:
+        """A DM to someone who wrote to us: Instagram allows it within 24 hours of their last message."""
+        body = {"platform": "instagram", "user": self.user, "recipient_id": str(recipient_id), "message": message}
+        if buttons:
+            body["buttons"] = buttons
+        r = self.http.post(f"{UP_HOST}/uploadposts/dms/send", headers=self._headers(), json=body, timeout=60)
+        try:
+            out = r.json()
+        except ValueError:
+            out = {"message": r.text[:300]}
+        if r.status_code == 429:
+            raise DailyLimit(f"upload-post daily DM limit reached ({out.get('daily_dm_limit')})")
+        if r.status_code >= 400 or out.get("success") is False:
+            raise IGError(f"upload-post dm: HTTP {r.status_code}: {out.get('message') or out.get('error')}")
+        return out
+
     def private_reply(self, comment_id: str, message: str, buttons: list | None = None) -> dict:
         """One private reply (DM) to the author of a comment. Instagram allows one per comment, within
         7 days of the comment. HTTP 429 = Upload-Post's daily DM limit (raised as DailyLimit)."""
