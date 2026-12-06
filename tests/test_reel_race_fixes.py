@@ -254,3 +254,50 @@ def test_race_trace_to_the_winner_renders(tmp_path):
                      "Test, gap to the winner", {"VER": "WIN", "PIA": "+1.7s", "ANT": "+2.3s"},
                      ref="VER", events=[(14, "VER PITS"), (34, "VER PITS")], box=(34, "FINAL STINT · 24 LAPS"))
     assert out.exists() and out.stat().st_size > 10_000
+
+
+def _yas_stints():
+    return [{"driver_number": 1, "stint_number": 1, "compound": "UNKNOWN", "lap_start": 1, "lap_end": 20},
+            {"driver_number": 1, "stint_number": 2, "compound": "MEDIUM", "lap_start": 15, "lap_end": 34},
+            {"driver_number": 1, "stint_number": 3, "compound": "SOFT", "lap_start": 35, "lap_end": 58},
+            {"driver_number": 30, "stint_number": 1, "compound": "UNKNOWN", "lap_start": 1, "lap_end": 21},
+            {"driver_number": 30, "stint_number": 2, "compound": "MEDIUM", "lap_start": 2, "lap_end": 58},
+            {"driver_number": 43, "stint_number": 1, "compound": None, "lap_start": 1, "lap_end": 20},
+            {"driver_number": 81, "stint_number": 1, "compound": "SOFT", "lap_start": 1, "lap_end": 34},
+            {"driver_number": 81, "stint_number": 2, "compound": "MEDIUM", "lap_start": 35, "lap_end": 58}]
+
+
+def test_tidy_stints_cuts_overlaps_and_fills_documented_first_stint():
+    from pipeline.social.reels_tel import FIRST_STINT, tidy_stints
+    codes = {1: "VER", 30: "LAW", 43: "COL", 81: "PIA"}
+    out = tidy_stints(_yas_stints(), FIRST_STINT[(2026, "yas")], codes)
+    got = [(codes[r["driver_number"]], r["compound"], r["lap_start"], r["lap_end"]) for r in out]
+    assert got == [("VER", "SOFT", 1, 14), ("VER", "MEDIUM", 15, 34), ("VER", "SOFT", 35, 58),
+                   ("LAW", "SOFT", 1, 1), ("LAW", "MEDIUM", 2, 58), ("COL", "MEDIUM", 1, 20),
+                   ("PIA", "SOFT", 1, 34), ("PIA", "MEDIUM", 35, 58)]
+    assert tidy_stints(_yas_stints())[0]["compound"] == "UNKNOWN"      # no documented entry: left unknown
+
+
+def test_race_stints_applies_the_fix_only_at_that_race():
+    import pandas as pd
+    from pipeline.social.reels_tel import race_stints
+
+    class OC:
+        def __init__(self, where):
+            self.where = where
+
+        def get(self, path, filters=None, **kw):
+            return _yas_stints()
+
+        def frame(self, path, filters=None, **kw):
+            if path == "sessions":
+                return pd.DataFrame([{"session_key": 1, "circuit_short_name": self.where, "location": self.where}])
+            return pd.DataFrame([{"driver_number": 1, "name_acronym": "VER", "team_colour": "4781D7"},
+                                 {"driver_number": 30, "name_acronym": "LAW", "team_colour": "6C98FF"},
+                                 {"driver_number": 43, "name_acronym": "COL", "team_colour": "00A1E8"},
+                                 {"driver_number": 81, "name_acronym": "PIA", "team_colour": "F47600"}])
+
+    yas = race_stints(OC("Yas Marina Circuit"), 1, 2026, 70)
+    assert yas[0]["compound"] == "SOFT" and yas[5]["compound"] == "MEDIUM"
+    other = race_stints(OC("Lusail"), 1, 2026, 150)
+    assert other[0]["compound"] == "UNKNOWN" and other[0]["lap_end"] == 14

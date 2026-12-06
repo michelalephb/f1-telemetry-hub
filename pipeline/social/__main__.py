@@ -210,7 +210,8 @@ def send_files(sb, ig: UploadPost, sid: str, kind: str, story: str, built: dict,
         return False
     if (kind == "reel" or "_REEL_CAROUSEL_" in sid) and REQUIRE_APPROVAL and not approved(sb, sid):
         row = post_row(sb, sid, kind, story)
-        if row and row["status"] == "held":
+        rebuilt = bool(row and row["status"] == "held" and (entry.get("checks") or {}).get("manual"))
+        if row and row["status"] == "held" and not rebuilt:   # slot runs keep the held preview as it is
             report.append(entry | {"status": "held for approval (already)"})
             return False
         if built.get("video"):
@@ -220,8 +221,8 @@ def send_files(sb, ig: UploadPost, sid: str, kind: str, story: str, built: dict,
             url = " ".join(upload(sb, Path(f_), f"pending/{sid.lower()}_{tag}_{Path(f_).name}") for f_ in built["files"])
         save_row(sb, key | {"status": "held", "caption": built["caption"], "attempts": attempts,
                             "error": f"awaiting Michel's approval; preview {url}"})
-        log.info("HELD for approval: %s preview %s", sid, url)
-        report.append(entry | {"status": "held for approval", "preview": url})
+        log.info("HELD for approval%s: %s preview %s", " (rebuilt, new preview)" if rebuilt else "", sid, url)
+        report.append(entry | {"status": "held for approval" + (" (rebuilt)" if rebuilt else ""), "preview": url})
         return False
     save_row(sb, key | {"status": "queued", "container_id": f"up:{rid}", "attempts": attempts, "error": None})
     try:
