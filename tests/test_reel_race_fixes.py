@@ -308,3 +308,25 @@ def test_official_race_gap_yas_marina_2026_from_the_checked_report():
     from pipeline.social.reels_tel import official_race_gap
     p = SimpleNamespace(title="YAS MARINA", season=2026, round=23)
     assert official_race_gap(p, "VER", "PIA") == {"ahead": "VER", "gap": 1.672, "won": True}
+
+
+def test_scrambled_lap_found_and_racing_laps_kept():
+    from pipeline.social.reels_tel import scrambled_laps
+    codes = [f"D{i}" for i in range(12)]
+    pos = {c: {L: i + 1 for L in range(1, 31)} for i, c in enumerate(codes)}
+    for i, c in enumerate(codes):                    # lap 20: the order reversed for one lap (timing glitch)
+        pos[c][20] = 12 - i
+    pos["D0"][10], pos["D1"][10] = 2, 1              # a real pass on lap 10 stays
+    pos["D0"][11], pos["D1"][11] = 2, 1
+    assert scrambled_laps(pos, 30) == {20}
+
+
+def test_glitch_gap_lap_found_and_pit_drops_kept():
+    from pipeline.social.reels_tel import glitch_gap_laps
+    base = [[0.0] * 30, [2.0 + 0.1 * L for L in range(30)], [5.0] * 30, [8.0] * 30]
+    for g in base:                                   # lap 20: everyone 55 s further back for one lap
+        g[19] += 55.0
+    base[2][9] += 22.0                               # a pit stop: one car drops back and stays back
+    for L in range(10, 30):
+        base[2][L] += 22.0
+    assert glitch_gap_laps(base) == {20}

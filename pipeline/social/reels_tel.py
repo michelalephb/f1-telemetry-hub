@@ -2852,6 +2852,10 @@ def race_rows(oc, year: int, ck: int, top: int = 6) -> dict:
     for c_ in order[:top]:
         g = ((ends[c_] - lead).dt.total_seconds()).reindex(range(1, n + 1)).ffill().fillna(0.0)
         trace.append({"code": c_, "color": cols.get(c_), "gaps": [round(float(q), 3) for q in g], "pits": sorted(pits.get(c_, []))})
+    for L in sorted(glitch_gap_laps([r["gaps"] for r in trace])):   # bad leader lap time: join the laps either side
+        log.warning("race trace: lap %d gaps are a timing glitch, joined from the laps either side", L)
+        for r in trace:
+            r["gaps"][L - 1] = round((r["gaps"][L - 2] + r["gaps"][L]) / 2, 3)
     for c_ in order:
         if c_ in stints:
             tyre.append({"code": c_, "color": cols.get(c_), "stints": stints[c_]})
@@ -2968,6 +2972,10 @@ def lap_chart_data(oc, year: int, ck: int) -> dict:
             continue
         for k, c_ in enumerate(g.sort_values("end")["code"]):
             pos.setdefault(c_, {})[int(L)] = k + 1
+    for L in scrambled_laps(pos, n):            # a glitch lap is left blank for everyone; the line joins either side
+        log.warning("lap chart: lap %d order is a timing glitch, left blank", L)
+        for v in pos.values():
+            v.pop(L, None)
     try:
         grid = {codes.get(int(r["driver_number"])): int(r["position"]) for r in oc.get("starting_grid", session_key=sk)}
     except Exception:
@@ -2993,6 +3001,33 @@ def lap_chart_data(oc, year: int, ck: int) -> dict:
         rows.append({"code": c_, "color": cols.get(c_), "dashed": len(mate[team]) > 1 and c_ != min(mate[team], key=fin),
                      "pos": series, "stops": stops, "start": st[0][1] if st else None})
     return {"n": n, "rows": rows, "neutral": sorted(_neutral_laps(oc.get("race_control", session_key=sk)))}
+
+
+def scrambled_laps(pos: dict[str, dict[int, int]], n: int, jump: int = 3) -> set[int]:
+    """Laps whose order is a timing glitch, not racing: at least a quarter of the field (and 4 cars) sit `jump`
+    places away from both the lap before and the lap after (Yas Marina 2026 lap 20: OpenF1 lap times put PIA 11th
+    and HUL 1st for one lap, every other lap clean)."""
+    bad = set()
+    for L in range(2, n):
+        odd = sum(1 for v in pos.values() if all(v.get(q) is not None for q in (L - 1, L, L + 1))
+                  and abs(v[L] - v[L - 1]) >= jump and abs(v[L] - v[L + 1]) >= jump)
+        if odd >= max(4, len(pos) // 4):
+            bad.add(L)
+    return bad
+
+
+def glitch_gap_laps(gaps: list[list[float]], jump: float = 10.0) -> set[int]:
+    """Laps (1 based) where the gap to the leader jumps for the whole field at once and drops back the lap after: a
+    bad leader lap time (Yas Marina 2026 lap 20: every car about 55 s further back for one lap)."""
+    bad = set()
+    if not gaps:
+        return bad
+    n = min(len(g) for g in gaps)
+    for i in range(1, n - 1):
+        rise = [g[i] - max(g[i - 1], g[i + 1]) for g in gaps]
+        if len(rise) >= 3 and float(np.median(rise)) > jump:
+            bad.add(i + 1)
+    return bad
 
 
 def race_laps(laps: pd.DataFrame) -> int:
@@ -4070,7 +4105,7 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
                     lead[r["code"]] = lead.get(r["code"], 0) + 1
         top = sorted(lead, key=lambda c_: -lead[c_])
         cap = _cap(p, kind, f"📈 {name} {p.season}, race position lap by lap, every driver.",   # laps led: counts differ, left out
-                   "🛞 Dots are pit stops in the colour of the new tyre. Shaded laps: safety car.",
+                   "🛞 Dots are pit stops in the colour of the new tyre." + (" Shaded laps: safety car or VSC." if LC["neutral"] else ""),
                    "📐 Positions at the end of each lap, from official timing via OpenF1.",
                    "💬 Who was your favourite driver today?")
     elif kind.startswith("deploy_"):             # Max's deployment strategy (Michel, 21 Nov)
