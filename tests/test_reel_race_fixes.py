@@ -19,6 +19,10 @@ def test_race_pace_teams_lusail_2026_top_three():
     assert RACE_PACE_TEAMS[("LUSAIL", 2026)] == ["Mercedes", "McLaren", "Red Bull"]
 
 
+def test_race_pace_teams_yas_marina_2026_top_three():
+    assert RACE_PACE_TEAMS[("YAS MARINA", 2026)] == ["Red Bull", "McLaren", "Mercedes"]
+
+
 def test_lap_chart_end_from_next_lap_start(monkeypatch):
     import pandas as pd
     from pipeline.social import reels_tel as rt
