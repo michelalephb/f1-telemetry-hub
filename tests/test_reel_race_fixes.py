@@ -234,6 +234,10 @@ def test_trace_winner_story_skips_pit_laps():
 
 
 def test_race_trace_to_the_winner_renders(tmp_path):
+    import shutil
+    import pytest
+    if shutil.which("ffmpeg") is None:             # CI runners have no ffmpeg; render checked locally
+        pytest.skip("ffmpeg not installed")
     from pipeline.social.reels_tel import race_trace
     from tests.test_social import preview_fixture
     rows, n = _winner_rows()
