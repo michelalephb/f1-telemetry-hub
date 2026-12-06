@@ -1851,7 +1851,10 @@ INCIDENTS_ON_REELS = False                     # race control incident markers o
 RACE_PACE_TEAMS = {("LAS VEGAS", 2026): ["Mercedes", "Red Bull", "Ferrari"],
                    # top three teams of the race (PlanetF1 and Sky Sports results, 29 Nov 2026): Mercedes P1 P2,
                    # McLaren P3 P5, Red Bull P4 P8; Ferrari P6 P7
-                   ("LUSAIL", 2026): ["Mercedes", "McLaren", "Red Bull"]}
+                   ("LUSAIL", 2026): ["Mercedes", "McLaren", "Red Bull"],
+                   # top three teams of the race (formula1.com race report and GrandPrix.com race notes, 6 Dec 2026):
+                   # Red Bull P1 P8, McLaren P2 P4, Mercedes P3 P5; Ferrari P6 P7
+                   ("YAS MARINA", 2026): ["Red Bull", "McLaren", "Mercedes"]}
 # context a pace comparison must carry, checked in two outlets (formula1.com and Autosport race reports, 29 Nov 2026)
 # Checked context for the stint by stint duel (Michel, 29 Nov). Sources: formula1.com race report (debris trapped in
 # Russell's floor from lap 2; stop at the end of lap 34 took more than 10 s, the team could not retrieve all of it),
