@@ -1,0 +1,174 @@
+"""Private replies to commenters (no network)."""
+import json
+from datetime import datetime, timedelta, timezone
+
+from pipeline.social import dms
+from pipeline.social.publish import DailyLimit, IGError, UploadPost
+
+NOW = datetime(2026, 12, 6, 16, 0, tzinfo=timezone.utc)
+
+
+def ts(hours_ago):
+    return (NOW - timedelta(hours=hours_ago)).strftime("%Y-%m-%dT%H:%M:%S+0000")
+
+
+def c(cid, uid, name, hours_ago, **kw):
+    return {"id": cid, "text": "secret text", "timestamp": ts(hours_ago), "user": {"id": uid, "username": name}, **kw}
+
+
+PAGES = {
+    "https://ig/reel/a/": [
+        {"comments": [c("c1", "u1", "fan_one", 2), c("c2", "u2", "F1TelemetryHub", 3), c("c3", "u1", "fan_one", 5)],
+         "pagination": {"has_next": True, "next_cursor": "p2"}},
+        {"comments": [c("c4", "u3", "fan_three", 30), c("c5", "u4", "too_old", 7 * 24)],
+         "pagination": {"has_next": True, "next_cursor": "p3"}},
+        {"comments": [c("c6", "u5", "never_read", 8 * 24)], "pagination": {"has_next": False}},
+    ],
+    "https://ig/reel/b/": [
+        {"comments": [c("c7", "u3", "fan_three", 1), c("c8", "u6", "fan_six", 4)], "pagination": {"has_next": False}},
+    ],
+}
+
+
+def fetcher(calls=None):
+    def f(url, after):
+        if calls is not None:
+            calls.append((url, after))
+        i = {None: 0, "p2": 1, "p3": 2}[after]
+        return PAGES[url][i]
+    return f
+
+
+POSTS = [{"permalink": "https://ig/reel/a/"}, {"permalink": "https://ig/reel/b/"}]
+
+
+def test_one_dm_per_person_skips_own_and_old_comments():
+    calls = []
+    out = dms.candidates(POSTS, fetcher(calls), [], NOW, "f1telemetryhub")
+    assert sorted(r["commenter_username"] for r in out) == ["fan_one", "fan_six", "fan_three"]
+    assert [r["comment_id"] for r in out] == ["c4", "c8", "c1"]           # oldest comment first
+    assert ("https://ig/reel/a/", "p3") not in calls                        # stops at the first comment out of window
+    assert all("text" not in r for r in out)                                # comment text is never kept
+
+
+def test_people_already_messaged_are_never_messaged_again():
+    rows = [{"comment_id": "c1", "commenter_id": "u1", "status": "sent"},
+            {"comment_id": "c8", "commenter_id": "u6", "status": "failed", "error": "HTTP 400"},
+            {"comment_id": "c4", "commenter_id": "u3", "status": "failed", "error": "daily limit: 429"}]
+    out = dms.candidates(POSTS, fetcher(), rows, NOW, "f1telemetryhub")
+    ids = [r["comment_id"] for r in out]
+    assert "c1" not in ids and "c3" not in ids        # u1 got one already
+    assert "c8" not in ids                            # failed send: that comment is never retried
+    assert "c4" in ids                                # daily limit failures are retried
+
+
+class Res:
+    def __init__(self, data):
+        self.data = data
+
+
+class Q:
+    def __init__(self, db, name):
+        self.db, self.name, self.row = db, name, None
+
+    def select(self, *_):
+        return self
+
+    def eq(self, *_):
+        return self
+
+    def gte(self, *_):
+        return self
+
+    def upsert(self, row, on_conflict=None):
+        rows = self.db.setdefault(self.name, [])
+        old = next((r for r in rows if r["comment_id"] == row["comment_id"]), None)
+        old.update(row) if old else rows.append(dict(row))
+        return self
+
+    def execute(self):
+        return Res(self.db.get(self.name, []))
+
+
+class SB:
+    def __init__(self):
+        self.db = {"ig_posts": [dict(p, status="published") for p in POSTS], "ig_dms": []}
+
+    def table(self, name):
+        return Q(self.db, name)
+
+
+class FakeUp:
+    def __init__(self, limit_after=99, fail=()):
+        self.sent, self.limit_after, self.fail = [], limit_after, fail
+
+    def comments(self, url, after):
+        return fetcher()(url, after)
+
+    def private_reply(self, cid, msg, buttons):
+        if len(self.sent) >= self.limit_after:
+            raise DailyLimit("limit 10")
+        if cid in self.fail:
+            raise IGError("HTTP 400")
+        self.sent.append((cid, msg, buttons))
+        return {"success": True, "message_id": f"m_{cid}"}
+
+
+def test_dry_run_plans_and_sends_nothing():
+    sb, up = SB(), FakeUp()
+    rep = dms.run(sb, up, live=False, limit=10, now=NOW)
+    assert up.sent == [] and rep["planned"] == 3
+    assert {r["status"] for r in sb.db["ig_dms"]} == {"planned"}
+    # planned rows do not block the live run
+    rep = dms.run(sb, up, live=True, limit=10, now=NOW)
+    assert rep["sent"] == 3 and {r["status"] for r in sb.db["ig_dms"]} == {"sent"}
+    assert all(m == dms.DM_TEXT for _, m, _ in up.sent)
+    assert dms.run(sb, up, live=True, limit=10, now=NOW)["sent"] == 0    # never twice
+
+
+def test_limit_daily_cap_and_failures():
+    sb, up = SB(), FakeUp(limit_after=1, fail=("c4",))
+    rep = dms.run(sb, up, live=True, limit=2, now=NOW)
+    st = {r["comment_id"]: r["status"] for r in sb.db["ig_dms"]}
+    assert st == {"c4": "failed", "c8": "sent"} and rep["sent"] == 1 and rep["failed"] == 1   # limit 2 tried
+    rep = dms.run(sb, up, live=True, limit=10, now=NOW)
+    assert rep["stopped"] == "daily limit"
+    assert next(r for r in sb.db["ig_dms"] if r["comment_id"] == "c1")["error"].startswith("daily limit")
+
+
+class Http:
+    def __init__(self, status=200, body=None):
+        self.status, self.body, self.calls = status, body or {"success": True, "message_id": "m1"}, []
+
+    def post(self, url, headers=None, json=None, timeout=None):
+        self.calls.append((url, headers, json))
+        from tests.test_social import Resp
+        return Resp(self.body, self.status)
+
+    def get(self, url, headers=None, params=None, timeout=None):
+        self.calls.append((url, headers, params))
+        from tests.test_social import Resp
+        return Resp({"comments": [], "pagination": {}})
+
+
+def test_uploadpost_reply_and_comments_requests():
+    h = Http()
+    up = UploadPost("KEY", "f1telemetryhub", session=h)
+    up.private_reply("c1", "hi", [{"title": "Open", "url": "https://f1telemetryhub.com"}])
+    url, hdr, body = h.calls[-1]
+    assert url.endswith("/uploadposts/comments/reply") and hdr["Authorization"] == "Apikey KEY"
+    assert body == {"platform": "instagram", "user": "f1telemetryhub", "comment_id": "c1", "message": "hi",
+                    "buttons": [{"title": "Open", "url": "https://f1telemetryhub.com"}]}
+    up.comments("https://ig/reel/a/", "p2")
+    assert h.calls[-1][2]["after"] == "p2" and h.calls[-1][2]["post_url"] == "https://ig/reel/a/"
+    try:
+        UploadPost("KEY", "x", session=Http(429, {"daily_dm_limit": 10})).private_reply("c1", "hi")
+        assert False
+    except DailyLimit:
+        pass
+
+
+def test_dm_text_and_buttons_fit_the_rules():
+    assert "-" not in dms.DM_TEXT and "–" not in dms.DM_TEXT and "—" not in dms.DM_TEXT
+    assert all(len(b["title"]) <= 20 for b in dms.BUTTONS) and len(dms.BUTTONS) <= 3
+    assert json.dumps(dms.DM_TEXT)

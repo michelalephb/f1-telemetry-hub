@@ -26,6 +26,10 @@ class IGError(Exception):
     pass
 
 
+class DailyLimit(IGError):
+    """Upload-Post's daily DM limit (HTTP 429): stop for today, retry tomorrow."""
+
+
 class Instagram:
     def __init__(self, token: str, user_id: str | None = None, session: requests.Session | None = None):
         self.token = token
@@ -182,6 +186,34 @@ class UploadPost:
         if r.status_code >= 400:
             raise IGError(f"upload-post profile analytics: HTTP {r.status_code}: {r.text[:200]}")
         return r.json().get("instagram")
+
+    def comments(self, post_url: str, after: str | None = None, limit: int = 50) -> dict:
+        """One page of comments on one of our posts, newest first: {comments: [{id, text, timestamp,
+        user: {id, username}}], pagination: {next_cursor, has_next}} (docs.upload-post.com/api/instagram-comments)."""
+        params = {"platform": "instagram", "user": self.user, "post_url": post_url, "limit": limit}
+        if after:
+            params["after"] = after
+        r = self.http.get(f"{UP_HOST}/uploadposts/comments", headers=self._headers(), params=params, timeout=60)
+        if r.status_code >= 400:
+            raise IGError(f"upload-post comments: HTTP {r.status_code}: {r.text[:200]}")
+        return r.json()
+
+    def private_reply(self, comment_id: str, message: str, buttons: list | None = None) -> dict:
+        """One private reply (DM) to the author of a comment. Instagram allows one per comment, within
+        7 days of the comment. HTTP 429 = Upload-Post's daily DM limit (raised as DailyLimit)."""
+        body = {"platform": "instagram", "user": self.user, "comment_id": comment_id, "message": message}
+        if buttons:
+            body["buttons"] = buttons
+        r = self.http.post(f"{UP_HOST}/uploadposts/comments/reply", headers=self._headers(), json=body, timeout=60)
+        try:
+            out = r.json()
+        except ValueError:
+            out = {"message": r.text[:300]}
+        if r.status_code == 429:
+            raise DailyLimit(f"upload-post daily DM limit reached ({out.get('daily_dm_limit')})")
+        if r.status_code >= 400 or out.get("success") is False:
+            raise IGError(f"upload-post reply: HTTP {r.status_code}: {out.get('message') or out.get('error')}")
+        return out
 
     def wait(self, request_id: str, max_s: float | None = None) -> dict:
         """Waits for Upload-Post's final word. A failed Instagram result only counts once the request
