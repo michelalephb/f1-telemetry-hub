@@ -2108,12 +2108,15 @@ def race_trace(p, rows: list[dict], laps: int, out: Path, hook: list[str], sub: 
 
 def trace_winner_story(rows: list[dict], laps: int, ref: str) -> dict:
     """Numbers for the gap to the winner Reel: the ref driver's pit laps, the length of his final stint and his
-    largest gap to the leader at a lap end, away from his own pit laps (in lap and out lap)."""
+    largest gap to the leader at a lap end in that final stint, away from his own pit laps (in lap and out lap).
+    Earlier gaps mix in the other cars' stop timing (Yas Marina 2026: VER 15 s off the lead on lap 17 only because
+    the leaders had not stopped yet), so the hook reads the deficit he had to close with the laps left."""
     r = next(q for q in rows if q["code"] == ref)
     g = np.array(r["gaps"], float)
     pits = sorted(r.get("pits", []))
     skip = {pp for pp in pits} | {pp + 1 for pp in pits} | {1}
-    ok = [L for L in range(1, len(g) + 1) if L not in skip and np.isfinite(g[L - 1])]
+    first = pits[-1] if pits else 1
+    ok = [L for L in range(first, len(g) + 1) if L not in skip and np.isfinite(g[L - 1])]
     worst_lap = max(ok, key=lambda L: g[L - 1]) if ok else 1
     return {"pits": pits, "stint": laps - pits[-1] if pits else laps, "worst": float(g[worst_lap - 1]) if ok else 0.0,
             "worst_lap": int(worst_lap)}
@@ -3836,7 +3839,7 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
         log.info("RACEROWS_JSON " + json.dumps(RR, separators=(",", ":")))
         W = trace_winner_story(rows, int(RR["n"]), ref_c)
         won = rows[0]["code"] == ref_c
-        hook = ([f"Lap {W['worst_lap']}: {ref_c} {W['worst']:.0f} s off the lead.", "Then the final stint."]
+        hook = ([f"Lap {W['worst_lap']}: {ref_c} {W['worst']:.0f} s off the lead.", f"{int(RR['n']) - W['worst_lap']} laps to go."]
                 if W["worst"] >= 3 else [f"{ref_c}: the race", "measured to him"])
         events = [(pp, f"{ref_c} PITS") for pp in W["pits"]]
         box = (W["pits"][-1], f"FINAL STINT · {W['stint']} LAPS") if W["pits"] else None
@@ -3844,7 +3847,8 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
                    RR["final"], ref=ref_c, events=events, box=box)
         cap = _cap(p, kind, f"📈 {name} {p.season}, every gap measured to {'the winner, ' if won else ''}{drv(ref_c, p.colors)}, lap by lap. "
                             f"Above his line: ahead of him. Below: behind.",
-                   (f"⏱️ Lap {W['worst_lap']}: {ref_c} {W['worst']:.1f} s behind the leader, his largest gap away from his own pit laps."
+                   (f"⏱️ Lap {W['worst_lap']}: {ref_c} {W['worst']:.1f} s behind the leader with {int(RR['n']) - W['worst_lap']} laps to go, "
+                    f"his largest gap of the final stint."
                     if W["worst"] >= 3 else None),
                    (f"🛞 {ref_c} pitted on lap " + " and lap ".join(str(q) for q in W["pits"]) +
                     (f"; the final stint ran {W['stint']} laps." if W["pits"] else ".")) if W["pits"] else None,
