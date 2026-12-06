@@ -68,6 +68,45 @@ def _session(oc, year: int, ck: int, name: str):
     return int(s.iloc[0]["session_key"]) if len(s) else None
 
 
+# Starting tyres where OpenF1's live stint record left the first stint as UNKNOWN (documented corrections).
+# Yas Marina 2026: OpenF1 shows the first stint of most cars as UNKNOWN, laps 1 to 20, overlapping the next stint.
+# Sources: formula1.com race report ("almost the whole field" on softs; Colapinto, Albon, Bottas and Perez on
+# mediums), FDataAnalysis race pace chart (strategy column), GrandPrix.com race notes, all 6 Dec 2026.
+FIRST_STINT = {(2026, "yas"): {"default": "SOFT", "MEDIUM": ("COL", "ALB", "BOT", "PER")}}
+
+
+def tidy_stints(rows: list[dict], first: dict | None = None, codes: dict | None = None) -> list[dict]:
+    """OpenF1 stints, sorted by driver and stint, with a stint that runs past the start of the next one cut back to
+    the lap before it, and an UNKNOWN first stint filled from a documented FIRST_STINT entry."""
+    out = sorted((dict(r) for r in rows), key=lambda r: (r["driver_number"], r.get("stint_number") or 0, r.get("lap_start") or 0))
+    for a, b in zip(out, out[1:]):
+        if (a["driver_number"] == b["driver_number"] and a.get("lap_end") is not None and b.get("lap_start") is not None
+                and a["lap_end"] >= b["lap_start"]):
+            a["lap_end"] = max(int(b["lap_start"]) - 1, int(a.get("lap_start") or 1))
+    if first and codes:
+        firsts = {}
+        for r in out:
+            firsts.setdefault(r["driver_number"], r)
+        for r in firsts.values():
+            if str(r.get("compound") or "UNKNOWN").upper() == "UNKNOWN":
+                c_ = codes.get(int(r["driver_number"]))
+                r["compound"] = next((k for k, v in first.items() if k != "default" and c_ in v), first["default"])
+    return out
+
+
+def race_stints(oc, sk, year: int, ck: int) -> list[dict]:
+    rows = oc.get("stints", session_key=sk)
+    first = None
+    if any(str(r.get("compound") or "UNKNOWN").upper() == "UNKNOWN" for r in rows):
+        try:
+            se = oc.frame("sessions", year=year, circuit_key=ck, session_name="Race")
+            where = " ".join(str(se.iloc[0].get(k, "")) for k in ("circuit_short_name", "location")).lower() if len(se) else ""
+            first = next((v for (y_, key), v in FIRST_STINT.items() if y_ == year and key in where), None)
+        except Exception as e:
+            log.warning("stints: no session details for the first stint fix: %s", e)
+    return tidy_stints(rows, first, _codes(oc, sk)[0] if first else None)
+
+
 def _codes(oc, sk):
     d = oc.frame("drivers", session_key=sk)
     return ({int(r["driver_number"]): r["name_acronym"] for _, r in d.iterrows()},
@@ -161,7 +200,7 @@ def race_pace_data(oc, year: int, ck: int, teams: list[str]) -> dict:
     from .gp_facts import DRIVERS
     sk = _session(oc, year, ck, "Race")
     codes, cols = _codes(oc, sk)
-    stints = oc.get("stints", session_key=sk)
+    stints = race_stints(oc, sk, year, ck)
     rc = oc.get("race_control", session_key=sk)
     laps = _clean_race_laps(oc, sk, codes, rc)
     out, n_laps = {}, int(oc.frame("laps", session_key=sk)["lap_number"].max())
@@ -221,7 +260,7 @@ def race_pace_duel_data(oc, year: int, ck: int, a: str, b: str) -> dict:
         raise ValueError(f"no race laps for {a} or {b}")
     g = (ends[b] - ends[a]).dt.total_seconds().dropna()
     stints = {a: [], b: []}
-    for s in sorted(oc.get("stints", session_key=sk), key=lambda s: (s["driver_number"], s["stint_number"])):
+    for s in sorted(race_stints(oc, sk, year, ck), key=lambda s: (s["driver_number"], s["stint_number"])):
         c_ = codes.get(int(s["driver_number"]))
         if c_ in stints and s.get("lap_start") is not None:
             stints[c_].append([str(s.get("compound") or "UNKNOWN").upper(), int(s["lap_start"]),
@@ -2801,7 +2840,7 @@ def race_rows(oc, year: int, ck: int, top: int = 6) -> dict:
         if c_ and r.get("lap_number") is not None:
             pits.setdefault(c_, []).append(int(r["lap_number"]))
     stints = {}
-    for s in sorted(oc.get("stints", session_key=sk), key=lambda s: (s["driver_number"], s["stint_number"])):
+    for s in sorted(race_stints(oc, sk, year, ck), key=lambda s: (s["driver_number"], s["stint_number"])):
         c_ = codes.get(int(s["driver_number"]))
         if c_ and s.get("lap_start") is not None:
             stints.setdefault(c_, []).append((str(s.get("compound") or "UNKNOWN").upper(), int(s["lap_start"]),
@@ -2933,7 +2972,7 @@ def lap_chart_data(oc, year: int, ck: int) -> dict:
     if not grid:
         grid = {c_: v.get(1) for c_, v in pos.items()}
     stints = {}
-    for s in sorted(oc.get("stints", session_key=sk), key=lambda s: (s["driver_number"], s["stint_number"])):
+    for s in sorted(race_stints(oc, sk, year, ck), key=lambda s: (s["driver_number"], s["stint_number"])):
         c_ = codes.get(int(s["driver_number"]))
         if c_ and s.get("lap_start") is not None:
             stints.setdefault(c_, []).append((int(s["lap_start"]), str(s.get("compound") or "UNKNOWN").upper()))
