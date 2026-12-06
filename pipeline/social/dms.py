@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from datetime import datetime, timedelta, timezone
 
 from .. import store
@@ -32,6 +33,7 @@ BUTTONS = [{"title": "Open the telemetry", "url": SITE}]   # Upload-Post: up to 
 DONE = ("sending", "sent", "skipped")    # a comment or person in one of these is never sent again
 PAGES_MAX = 20
 POSTS_DAYS = 14
+POST_URL = re.compile(r"^https://(www\.)?instagram\.com/(p|reel|tv)/[A-Za-z0-9_-]+/?$")   # stories have no comments
 
 
 def own_handle() -> str:
@@ -71,7 +73,11 @@ def candidates(posts: list[dict], fetch, rows: list[dict], now: datetime, own: s
     for post in posts:
         url, after = post["permalink"], None
         for _ in range(PAGES_MAX):
-            page = fetch(url, after)
+            try:
+                page = fetch(url, after)
+            except Exception as e:               # one post that cannot be read must not stop the others
+                log.warning("comments of %s not read: %s", url, str(e)[:200])
+                break
             stop = False
             for c in page.get("comments") or []:
                 ts = parse_ts(c.get("timestamp"))
@@ -103,7 +109,7 @@ def recent_posts(sb, now: datetime) -> list[dict]:
     """Our Reels of the last POSTS_DAYS: an older Reel can still get a fresh comment, which is answerable."""
     res = (sb.table("ig_posts").select("session_id,permalink,published_at").eq("status", "published")
            .gte("published_at", (now - timedelta(days=POSTS_DAYS)).isoformat()).execute())
-    return [r for r in res.data or [] if r.get("permalink")]
+    return [r for r in res.data or [] if POST_URL.match(r.get("permalink") or "")]
 
 
 def dm_rows(sb) -> list[dict]:

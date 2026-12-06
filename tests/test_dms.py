@@ -42,6 +42,10 @@ def fetcher(calls=None):
 POSTS = [{"permalink": "https://ig/reel/a/"}, {"permalink": "https://ig/reel/b/"}]
 
 
+def _real_urls(monkeypatch):
+    monkeypatch.setattr(dms, "POST_URL", __import__("re").compile(r"^https://ig/reel/"))
+
+
 def test_one_dm_per_person_skips_own_and_old_comments():
     calls = []
     out = dms.candidates(POSTS, fetcher(calls), [], NOW, "f1telemetryhub")
@@ -114,7 +118,8 @@ class FakeUp:
         return {"success": True, "message_id": f"m_{cid}"}
 
 
-def test_dry_run_plans_and_sends_nothing():
+def test_dry_run_plans_and_sends_nothing(monkeypatch):
+    _real_urls(monkeypatch)
     sb, up = SB(), FakeUp()
     rep = dms.run(sb, up, live=False, limit=10, now=NOW)
     assert up.sent == [] and rep["planned"] == 3
@@ -126,7 +131,8 @@ def test_dry_run_plans_and_sends_nothing():
     assert dms.run(sb, up, live=True, limit=10, now=NOW)["sent"] == 0    # never twice
 
 
-def test_limit_daily_cap_and_failures():
+def test_limit_daily_cap_and_failures(monkeypatch):
+    _real_urls(monkeypatch)
     sb, up = SB(), FakeUp(limit_after=1, fail=("c4",))
     rep = dms.run(sb, up, live=True, limit=2, now=NOW)
     st = {r["comment_id"]: r["status"] for r in sb.db["ig_dms"]}
@@ -172,3 +178,18 @@ def test_dm_text_and_buttons_fit_the_rules():
     assert "-" not in dms.DM_TEXT and "–" not in dms.DM_TEXT and "—" not in dms.DM_TEXT
     assert all(len(b["title"]) <= 20 for b in dms.BUTTONS) and len(dms.BUTTONS) <= 3
     assert json.dumps(dms.DM_TEXT)
+
+
+def test_stories_are_skipped_and_one_bad_post_does_not_stop_the_run():
+    sb = SB()
+    sb.db["ig_posts"].append({"permalink": "https://www.instagram.com/stories/f1telemetryhub/", "status": "published"})
+    sb.db["ig_posts"] = [{"permalink": "https://www.instagram.com/reel/AAA/", "status": "published"},
+                         {"permalink": "https://www.instagram.com/stories/f1telemetryhub/", "status": "published"}]
+    assert [p["permalink"] for p in dms.recent_posts(sb, NOW)] == ["https://www.instagram.com/reel/AAA/"]
+
+    def flaky(url, after):
+        if url.endswith("/a/"):
+            raise IGError("HTTP 400")
+        return fetcher()(url, after)
+    out = dms.candidates(POSTS, flaky, [], NOW, "f1telemetryhub")
+    assert [r["comment_id"] for r in out] == ["c8", "c7"]          # post a unreadable, post b still answered
