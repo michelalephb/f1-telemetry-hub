@@ -536,7 +536,7 @@ def finish(report: list, out: str, failed: int) -> int:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="pipeline.social")
-    ap.add_argument("cmd", choices=["run", "rewind", "refresh", "preview", "hourly", "metrics", "optimize", "reel", "news"])
+    ap.add_argument("cmd", choices=["run", "rewind", "refresh", "preview", "hourly", "metrics", "optimize", "reel", "news", "dms"])
     ap.add_argument("--season", type=int, default=datetime.now(timezone.utc).year)
     ap.add_argument("--round", type=int, help="preview: round of the coming Grand Prix")
     ap.add_argument("--session", help="one session id, e.g. 2026_20_Q (default: ingested sessions from the last 72 h)")
@@ -549,14 +549,16 @@ def main(argv=None) -> int:
     ap.add_argument("--now", help="hourly: pretend it is this time (ISO), for testing")
     ap.add_argument("--news", help="news: post the grid penalty story of this driver code (gp_facts.NEWS, story: True) now")
     ap.add_argument("--reel", help="reel: post this telemetry Reel now (a reels_tel.REEL_SLOTS kind); its slot then stays done")
+    ap.add_argument("--limit", type=int, default=10, help="dms: most private replies this run (Upload-Post Free plan: 10 a day)")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)   # request URLs can carry the token
     style.load_fonts()
     from .hourly import cmd_hourly
     from .metrics import cmd_metrics, cmd_optimize
+    from .dms import cmd_dms
     return {"run": cmd_run, "rewind": cmd_rewind, "refresh": cmd_refresh, "preview": cmd_preview,
-            "hourly": cmd_hourly, "metrics": cmd_metrics, "optimize": cmd_optimize, "reel": cmd_reel, "news": cmd_news}[a.cmd](a)
+            "hourly": cmd_hourly, "metrics": cmd_metrics, "optimize": cmd_optimize, "reel": cmd_reel, "news": cmd_news, "dms": cmd_dms}[a.cmd](a)
 
 
 def cmd_reel(a) -> int:
