@@ -2466,8 +2466,8 @@ def _t_at(car: dict, s: float) -> float:
 def duel_lap_data(oc, year: int, ck: int, lap_no: int, a: str, b: str, rot: float) -> dict:
     """One race lap, two cars (Michel, 6 Dec 2026, reference f1.apex.metrics: Yas Marina lap 57, VER vs PIA).
     Each car's own telemetry for that lap (_lap_tel), its official line crossings (lap start, start plus lap time),
-    its compound and the laps on that set counting this one (OpenF1 tyre_age_at_start plus laps since the stint
-    began, plus one)."""
+    its compound and the laps on that set (OpenF1 tyre_age_at_start plus laps since the stint began; Yas Marina
+    2026 lap 57 gives 22 for both, as the timing tyre life and the f1.apex.metrics reference do)."""
     sk = _session(oc, year, ck, "Race")
     codes, cols = _codes(oc, sk)
     num = {v: k for k, v in codes.items()}
@@ -2488,7 +2488,7 @@ def duel_lap_data(oc, year: int, ck: int, lap_no: int, a: str, b: str, rot: floa
             if pd.notna(s["lap_start"]) and pd.notna(s["lap_end"]) and s["lap_start"] <= lap_no <= s["lap_end"]:
                 comp = str(s["compound"]).upper()
                 a0 = s.get("tyre_age_at_start")
-                age = int((a0 if pd.notna(a0) else 0) + lap_no - int(s["lap_start"]) + 1)
+                age = int((a0 if pd.notna(a0) else 0) + lap_no - int(s["lap_start"]))
         start = pd.Timestamp(lp["date_start"]).timestamp()
         cars.append(tel | {"code": c, "color": cols.get(c), "start": round(start, 3),
                            "end": round(start + float(lp["lap_duration"]), 3), "compound": comp, "tyre_laps": age})
@@ -2498,7 +2498,7 @@ def duel_lap_data(oc, year: int, ck: int, lap_no: int, a: str, b: str, rot: floa
     return {"lap": lap_no, "n_laps": n_laps, "cars": cars}
 
 
-def duel_lap_story(D: dict, corners: list | None = None) -> dict:
+def duel_lap_story(D: dict, corners: list | None = None, hold: float = 3.0) -> dict:
     """Who led into the lap and by how much, who led out of it, and where the order changed. Distances are each
     car's own (integrated speed) scaled to a common lap length, so both cross the line at the same distance and the
     gaps at the line equal the official timing gaps. Positive gap: that car ahead."""
@@ -2524,6 +2524,17 @@ def duel_lap_story(D: dict, corners: list | None = None) -> dict:
         w = A if diff[i + 1] > 0 else B
         l_ = B if w is A else A
         passes.append({"by": w["code"], "on": l_["code"], "t": float(T[i + 1]), "d": float(pa[i + 1])})
+    # side by side, or within the distance error of two integrated traces: an order held for less than `hold`
+    # seconds is not a pass (Yas Marina 2026 lap 57: VER ahead into Turn 9, level for 1.4 s at Turns 11 and 12)
+    keep = []
+    for ps in passes:
+        if keep and ps["t"] - keep[-1]["t"] < hold and ps["by"] == keep[-1]["on"]:
+            keep.pop()
+            continue
+        keep.append(ps)
+    if keep and passes and keep[-1]["by"] != (A if diff[-1] > 0 else B)["code"]:
+        keep = passes[-1:]
+    passes = keep
     out = {"Lc": float(Lc), "lead_in": start_lead["code"], "gap_in": round(gap_in, 3), "lead_out": end_lead["code"],
            "gap_out": round(gap_out, 3), "passes": passes,
            "lap_s": {x["code"]: round(x["end"] - x["start"], 3) for x in (A, B)}}

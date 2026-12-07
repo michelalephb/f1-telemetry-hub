@@ -1202,7 +1202,10 @@ def duel_lap(p, D: dict, S: dict, out: Path, hook: list[str], sub: str, names: d
         g = T - float(np.interp(pos[behind], qa["d"], qa["t"]))
         if T >= max(A["end"], B["end"]):
             ahead, g = S["lead_out"], S["gap_out"]
-        gap_t.set_text(f"{ahead} AHEAD BY {max(g, 0):.2f} s"), gap_t.set_color(col[ahead])
+        if g < 0.05:                                  # within the distance error: no order to call
+            gap_t.set_text(f"{ka} AND {kb} SIDE BY SIDE"), gap_t.set_color(P.TEXT)
+        else:
+            gap_t.set_text(f"{ahead} AHEAD BY {g:.2f} s"), gap_t.set_color(col[ahead])
 
     T0 = max(A["start"], B["start"])
     T1 = max(A["end"], B["end"])

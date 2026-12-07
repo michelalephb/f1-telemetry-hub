@@ -61,6 +61,19 @@ def test_no_pass_when_the_order_holds():
     assert S["passes"] == [] and S["lead_out"] == "PIA"
 
 
+def test_yas_marina_2026_lap_57_real_laps():
+    """VER passes PIA into Turn 9; the 1.4 s side by side at Turns 11 and 12 is not a second pass."""
+    import json
+    from pathlib import Path
+    D = json.loads((Path(__file__).parent / "fixtures" / "duel_lap_yas2026_57.json").read_text())
+    apex = {"8": 2860.3, "9": 3674.4, "10": 4015.0, "11": 4174.1, "12": 4312.1}      # Supabase corners, 2026_23_R
+    k = duel_lap_story(D)["Lc"] / 5281.0
+    S = duel_lap_story(D, [(n, d * k) for n, d in apex.items()])
+    assert [(p_["by"], p_["on"]) for p_ in S["passes"]] == [("VER", "PIA")]
+    assert S["where"] == "into Turn 9"
+    assert (S["lead_in"], S["gap_in"], S["lead_out"], S["gap_out"]) == ("PIA", 0.934, "VER", 1.027)
+
+
 def test_corner_dists_in_lap_order():
     lap = _car("VER", 0.0, 88.0)
     x, y = np.asarray(lap["x"]), np.asarray(lap["y"])
