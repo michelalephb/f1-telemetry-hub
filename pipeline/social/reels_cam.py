@@ -1062,3 +1062,172 @@ def longrun_dots(p, teams: list[dict], out: Path, hook: list[str], sub: str, rac
         r.add(c.fig, int(2.5 * FPS))
     plt.close(c.fig)
     return r.close()
+
+
+def duel_lap(p, D: dict, S: dict, out: Path, hook: list[str], sub: str, names: dict | None = None,
+             corners: list | None = None, speed: float = 5.0, slow: float = 1.25, slow_win: float = 5.0,
+             src: str = "Telemetry: OpenF1 car data. Gaps: official line crossings") -> Path:
+    """One race lap, two cars (Michel, 6 Dec 2026; reference f1.apex.metrics, Yas Marina lap 57 VER vs PIA).
+    Our track map instead of broadcast footage: both cars move along the lap on one clock, the gap between them
+    live (who is ahead in words). Under it a panel per driver (speed, gear, throttle and brake bars, compound and
+    laps on the set), then both speed traces and the throttle and brake traces drawing in along the lap. The film
+    runs at `speed`x and slows to `slow`x around the pass, which gets a held banner."""
+    from matplotlib.patches import FancyBboxPatch, Rectangle
+    P.set_event(p)
+    names = names or {}
+    A, B = D["cars"]
+    Lc = S["Lc"]
+    col = {A["code"]: A.get("color") or P.TEXT, B["code"]: B.get("color") or P.TEXT}
+    if col[A["code"]].lower() == col[B["code"]].lower():
+        col[B["code"]] = "#E6EAF0"
+    car = {}
+    for x in (A, B):
+        t = np.asarray(x["t"], float)
+        t = t * (x["end"] - x["start"]) / t[-1] + x["start"]
+        car[x["code"]] = {"t": t, "d": np.asarray(x["dist"], float) * Lc / x["dist"][-1],
+                          **{k: np.asarray(x[k], float) for k in ("speed", "throttle", "brake", "gear")}}
+    # map path: the faster lap's own x, y against the common distance
+    F = A if (A["end"] - A["start"]) <= (B["end"] - B["start"]) else B
+    MX, MY = np.asarray(F["x"], float), np.asarray(F["y"], float)
+    MD = np.asarray(F["dist"], float) * Lc / F["dist"][-1]
+
+    c = P.Card(H_REEL, story=True)
+    c.header(p)
+    for k, s in enumerate(hook):
+        c.text(0.5, 0.83 - k * 0.042, s, 44, weight=300)
+    banner = c.text(0.5, 0.83 - len(hook) * 0.042 - 0.005, sub.upper(), 15, color=P.CYAN, weight=600, track=True)
+
+    ax = c.fig.add_axes([0.05, 0.575, 0.90, 0.165])
+    ax.set_aspect("equal"), ax.axis("off")
+    pad = 0.06 * max(np.ptp(MX), np.ptp(MY))
+    ax.set_xlim(MX.min() - pad, MX.max() + pad), ax.set_ylim(MY.min() - pad, MY.max() + pad)
+    ax.plot(MX, MY, color=P.BASE, lw=7, solid_capstyle="round", zorder=1)
+    for lab, dd in corners or []:
+        i = int(np.argmin(np.abs(MD - dd)))
+        ax.text(MX[i], MY[i], lab, fontsize=9, color=P.MUTED, family=P.FONT, weight=600, ha="center", va="center",
+                zorder=2, bbox=dict(boxstyle="circle,pad=0.25", fc="#0B0E14", ec="#232D3F", lw=0.8))
+    dot = {k: ax.plot([], [], "o", ms=15, color=col[k], mec="#0B0E14", mew=2.5, zorder=6)[0] for k in col}
+    tag = {k: ax.text(0, 0, k, fontsize=12, color=col[k], family=P.FONT, weight=700, ha="left", va="bottom", zorder=7)
+           for k in col}
+    gap_t = c.text(0.5, 0.560, "", 22, weight=600, track=True)
+
+    # driver panels
+    pan = {}
+    for x0, x in ((0.05, A), (0.52, B)):
+        k = x["code"]
+        y0, w, h = 0.455, 0.43, 0.088
+        c.fig.add_artist(FancyBboxPatch((x0, y0), w, h, boxstyle="round,pad=0,rounding_size=0.008",
+                                        transform=c.fig.transFigure, fc="#141923", ec="#232D3F", lw=1.0))
+        c.fig.add_artist(Rectangle((x0, y0), 0.006, h, transform=c.fig.transFigure, fc=col[k], ec="none"))
+        c.text(x0 + 0.02, y0 + h - 0.014, names.get(k, k).upper(), 17, color=P.TEXT, weight=700, ha="left")
+        if x.get("compound"):
+            cp = x["compound"]
+            cc = P.COMPOUND_COLOR.get(cp, P.TEXT)
+            lab = f"{x['tyre_laps']} LAPS  " if x.get("tyre_laps") else ""
+            c.text(x0 + w - 0.015, y0 + h - 0.014, f"{lab}{cp[0]}", 14, color=cc, weight=700, ha="right")
+        v_t = c.text(x0 + 0.02, y0 + 0.043, "", 46, color=P.TEXT, weight=200, ha="left")
+        c.text(x0 + 0.19, y0 + 0.036, "KM/H", 12, color=P.CYAN, weight=600, ha="left", track=True)
+        c.text(x0 + w - 0.075, y0 + 0.040, "GEAR", 11, color=P.MUTED, weight=600, ha="right", track=True)
+        c.fig.add_artist(FancyBboxPatch((x0 + w - 0.065, y0 + 0.024), 0.048, 0.032, boxstyle="round,pad=0,rounding_size=0.004",
+                                        transform=c.fig.transFigure, fc="none", ec=col[k], lw=1.5))
+        g_t = c.text(x0 + w - 0.041, y0 + 0.040, "", 24, color=P.TEXT, weight=400)
+        bars = {}
+        for j, (nm, bc) in enumerate((("THR", "#2EE6A6"), ("BRK", "#FF3B3B"))):
+            yy = y0 + 0.017 if j == 0 else y0 + 0.007
+            c.text(x0 + 0.02, yy, nm, 10, color=P.MUTED, weight=600, ha="left")
+            c.fig.add_artist(Rectangle((x0 + 0.06, yy - 0.003), w - 0.13, 0.006, transform=c.fig.transFigure,
+                                       fc="#232D3F", ec="none"))
+            bar = Rectangle((x0 + 0.06, yy - 0.003), 0.0, 0.006, transform=c.fig.transFigure, fc=bc, ec="none")
+            c.fig.add_artist(bar)
+            pt = c.text(x0 + w - 0.015, yy, "", 10, color=bc, weight=600, ha="right")
+            bars[nm] = (bar, pt, w - 0.13)
+        pan[k] = {"v": v_t, "g": g_t, "bars": bars}
+
+    # traces along the lap
+    sx = c.fig.add_axes([0.09, 0.300, 0.86, 0.125])
+    sx.set_xlim(0, Lc), sx.set_ylim(40, 360), sx.axis("off")
+    for kmh in (100, 200, 300):
+        sx.axhline(kmh, color="#1C2433", lw=0.8, zorder=0)
+        sx.text(-Lc * 0.012, kmh, f"{kmh}", fontsize=10, color="#5D6573", family=P.FONT, ha="right", va="center")
+    for lab, dd in corners or []:
+        sx.axvline(dd, color="#232D3F", lw=0.8, ls=(0, (2, 3)), zorder=0)
+        sx.text(dd, 362, lab, fontsize=9, color=P.MUTED, family=P.FONT, weight=600, ha="center", va="bottom")
+    c.text(0.09, 0.442, "SPEED, KM/H", 11, color=P.MUTED, weight=600, ha="left", track=True)
+    tx = c.fig.add_axes([0.09, 0.205, 0.86, 0.075])
+    tx.set_xlim(0, Lc), tx.set_ylim(-5, 105), tx.axis("off")
+    tx.axhline(0, color="#1C2433", lw=0.8), tx.axhline(100, color="#1C2433", lw=0.8)
+    c.text(0.09, 0.288, "THROTTLE %   BRAKE DOTTED", 11, color=P.MUTED, weight=600, ha="left", track=True)
+    for km in range(1, int(Lc // 1000) + 1):
+        c.text(0.09 + 0.86 * km * 1000 / Lc, 0.196, f"{km} KM", 9, color="#5D6573", weight=600)
+    sl = {k: sx.plot([], [], color=col[k], lw=2.6, zorder=3)[0] for k in col}
+    sh = {k: sx.plot([], [], "o", ms=7, color=col[k], zorder=4)[0] for k in col}
+    tl = {k: tx.plot([], [], color=col[k], lw=2.0, zorder=3)[0] for k in col}
+    bl = {k: tx.plot([], [], color=col[k], lw=1.4, ls=(0, (2, 2)), zorder=2)[0] for k in col}
+    c.text(0.5, 0.175, src, 13, color=P.MUTED, weight=300)
+    c.footer()
+
+    def state(k, T):
+        q = car[k]
+        tt = min(max(T, q["t"][0]), q["t"][-1])
+        d = float(np.interp(tt, q["t"], q["d"]))
+        j = int(np.clip(np.searchsorted(q["t"], tt), 0, len(q["t"]) - 1))
+        return tt, d, j
+
+    def draw(T):
+        pos = {}
+        for k in col:
+            tt, d, j = state(k, T)
+            q = car[k]
+            pos[k] = d
+            i = int(np.argmin(np.abs(MD - d)))
+            dot[k].set_data([MX[i]], [MY[i]])
+            tag[k].set_position((MX[i] + pad * 0.35, MY[i] + pad * 0.35))
+            m = q["t"] <= tt
+            v = float(np.interp(tt, q["t"], q["speed"]))
+            sl[k].set_data(np.append(q["d"][m], d), np.append(q["speed"][m], v))
+            sh[k].set_data([d], [v])
+            tl[k].set_data(q["d"][m], q["throttle"][m])
+            bl[k].set_data(q["d"][m], np.where(q["brake"][m] > 0, 100.0, 0.0))
+            pn = pan[k]
+            pn["v"].set_text(f"{v:.0f}")
+            pn["g"].set_text(f"{q['gear'][j]:.0f}")
+            for nm, val in (("THR", float(np.clip(q["throttle"][j], 0, 100))), ("BRK", 100.0 if q["brake"][j] > 0 else 0.0)):
+                bar, pt, wmax = pn["bars"][nm]
+                bar.set_width(wmax * val / 100)
+                pt.set_text(f"{val:.0f}%")
+        ka, kb = A["code"], B["code"]
+        ahead = ka if pos[ka] >= pos[kb] else kb
+        behind = kb if ahead == ka else ka
+        qa = car[ahead]
+        g = T - float(np.interp(pos[behind], qa["d"], qa["t"]))
+        if T >= max(A["end"], B["end"]):
+            ahead, g = S["lead_out"], S["gap_out"]
+        gap_t.set_text(f"{ahead} AHEAD BY {max(g, 0):.2f} s"), gap_t.set_color(col[ahead])
+
+    T0 = max(A["start"], B["start"])
+    T1 = max(A["end"], B["end"])
+    tp = S["passes"][-1]["t"] if S.get("passes") else None
+    r = Reel(out)
+    draw(T0)
+    gap_t.set_text(f"{S['lead_in']} AHEAD BY {S['gap_in']:.2f} s"), gap_t.set_color(col[S["lead_in"]])
+    r.add(c.fig, int(1.5 * FPS))
+    T = T0
+    shown = False
+    while T < T1:
+        near = tp is not None and abs(T - tp) <= slow_win
+        T = min(T1, T + (slow if near else speed) / FPS)
+        draw(T)
+        r.add(c.fig)
+        if tp is not None and not shown and T >= tp:
+            ps = S["passes"][-1]
+            banner.set_text(f"{ps['by']} PASSES {ps['on']}" + (f"  {S['where'].upper()}" if S.get("where") else ""))
+            banner.set_color(P.GOLD), banner.set_fontsize(19)
+            r.add(c.fig, int(1.0 * FPS))
+            shown = True
+    lt = S["lap_s"]
+    banner.set_text(f"LAP {D['lap']}:  " + "   ".join(f"{k} {int(v // 60)}:{v % 60:06.3f}" for k, v in lt.items()))
+    banner.set_color(P.TEXT)
+    gap_t.set_text(f"{S['lead_out']} AHEAD BY {S['gap_out']:.2f} s AT THE LINE"), gap_t.set_color(col[S["lead_out"]])
+    r.add(c.fig, int(2.8 * FPS))
+    plt.close(c.fig)
+    return r.close()
