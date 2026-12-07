@@ -339,3 +339,13 @@ def test_official_final_labels_yas_marina_2026():
           "final": {"VER": "WIN", "PIA": "+1.7s", "ANT": "+2.3s", "NOR": "+8.8s", "RUS": "+9.6s", "HAM": "+15.8s"}}
     official_final(SimpleNamespace(title="YAS MARINA", season=2026), RR)
     assert RR["final"]["RUS"] == "+9.533s" and RR["final"]["PIA"] == "+1.672s" and len(RR["trace"]) == 6
+
+
+def test_official_final_labels_suzuka_2026_from_official_gaps():
+    from types import SimpleNamespace
+    from pipeline.social.reels_tel import official_final
+    RR = {"trace": [{"code": c} for c in ("ANT", "PIA", "LEC", "RUS", "NOR", "HAM")],
+          "final": {"ANT": "WIN", "PIA": "+13.5s", "LEC": "+15.1s", "RUS": "+15.6s", "NOR": "+23.3s", "HAM": "+24.9s"}}
+    official_final(SimpleNamespace(title="SUZUKA", season=2026), RR)
+    assert RR["final"] == {"ANT": "WIN", "PIA": "+13.722s", "LEC": "+15.270s", "RUS": "+15.754s",
+                           "NOR": "+23.479s", "HAM": "+25.037s"}

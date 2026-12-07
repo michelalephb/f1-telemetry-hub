@@ -286,6 +286,21 @@ NEWS: dict = {
 }
 
 
+# Official race classification gaps for highlight Reels of past rounds (off season, Michel 6 Dec 2026), used by
+# reels_tel.official_final when SESSION_NEWS has no race story. Each table checked in two sources.
+OFFICIAL_RACE_GAPS: dict = {
+    "SUZUKA": {
+        2026: {
+            "standings": [["ANT", "53 laps"], ["PIA", "+13.722"], ["LEC", "+15.270"], ["RUS", "+15.754"],
+                          ["NOR", "+23.479"], ["HAM", "+25.037"]],
+            "sources": [
+                "https://www.formula1.com/en/results.html/2026/races/1281/japan/race-result.html",
+                "https://www.crash.net/f1/results/1092631/1/full-2026-f1-japanese-grand-prix-race-results",
+            ],
+        },
+    },
+}
+
 # Session reports from the news, posted within the hour after each session even before timing data is out
 # (Michel, 19 Nov). SESSION_NEWS[gp][season][session code] = list of stories (news.session_story). Each line is
 # a fact found in at least two outlets; posted once each by social __main__ mode news, kind = session code.
