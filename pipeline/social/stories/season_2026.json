@@ -1,0 +1,124 @@
+{
+ "tag": "Season 2026",
+ "src": "Data: official results (our timing data), Yahoo Sports and Motorsport Week season reviews",
+ "caption": [
+  "🏆 2026 in numbers: 23 races, six winners, one champion.",
+  "👑 Kimi Antonelli, world champion at 20 years and 68 days, the youngest ever and the first Italian champion since Alberto Ascari in 1953. 10 wins, 442 points; title sealed in Mexico City with third place.",
+  "🔥 Max Verstappen, second on 341 points: 163 in the first 15 rounds, 178 in the last 8, with 5 wins from Malaysia on.",
+  "🏁 Winners: Antonelli 10, Verstappen 5, Russell 3, Norris 3, Hamilton 1, Leclerc 1.",
+  "🏗️ Constructors: Mercedes 736 points (a ninth title, level with Williams), Ferrari 545, Red Bull 485, McLaren 484. Third place decided by one point in Abu Dhabi.",
+  "📐 Points and wins from the official classification; ages and records from the Motorsport Week and Yahoo Sports season reviews (29 Nov and 6 Dec 2026)."
+ ],
+ "question": "Who was your driver of the season?",
+ "scenes": [
+  {
+   "type": "verdict",
+   "kicker": "Season 2026",
+   "lines": [
+    "23 races. Six winners.",
+    "One champion."
+   ],
+   "color": "#C9A96E",
+   "question": "",
+   "dur": 3.2,
+   "say": "Twenty three races. Six different winners. One champion."
+  },
+  {
+   "type": "tiles",
+   "kicker": "World champion",
+   "headline": [
+    "Kimi Antonelli,",
+    "the youngest ever"
+   ],
+   "dur": 5.4,
+   "tiles": [
+    {
+     "value": 442,
+     "fmt": "{:.0f}",
+     "unit": "points",
+     "color": "ANT",
+     "label": "Antonelli, Mercedes"
+    },
+    {
+     "value": 10,
+     "fmt": "{:.0f}",
+     "unit": "wins",
+     "color": "ANT",
+     "label": "of 23 races"
+    },
+    {
+     "value": 20,
+     "fmt": "{:.0f}",
+     "unit": "years, 68 days",
+     "color": "#F2F4F7",
+     "label": "Youngest champion ever. First Italian since Ascari, 1953"
+    }
+   ],
+   "say": "Kimi Antonelli. Four hundred and forty two points, ten wins, and champion at twenty years old. The youngest ever, and the first Italian champion since Alberto Ascari in nineteen fifty three."
+  },
+  {
+   "type": "duel",
+   "kicker": "Max Verstappen, 341 points",
+   "headline": [
+    "A different driver",
+    "after the summer"
+   ],
+   "dur": 5.0,
+   "unit": "points",
+   "fmt": "{:.0f}",
+   "floor": 0,
+   "rows": [
+    {
+     "name": "Last 8 rounds, 5 wins",
+     "value": 178,
+     "color": "VER"
+    },
+    {
+     "name": "First 15 rounds, no win",
+     "value": 163,
+     "color": "#5D6573"
+    }
+   ],
+   "note": "",
+   "say": "Max Verstappen finished second. One hundred and sixty three points in the first fifteen rounds, then one hundred and seventy eight in the last eight, with five wins."
+  },
+  {
+   "type": "duel",
+   "kicker": "Third in the constructors",
+   "headline": [
+    "Decided by",
+    "one point"
+   ],
+   "dur": 4.6,
+   "unit": "points",
+   "fmt": "{:.0f}",
+   "floor": 400,
+   "rows": [
+    {
+     "name": "Red Bull",
+     "value": 485,
+     "color": "VER"
+    },
+    {
+     "name": "McLaren",
+     "value": 484,
+     "color": "PIA"
+    }
+   ],
+   "note": "Mercedes 736, a ninth title. Ferrari 545.",
+   "say": "And third in the constructors came down to the last race. Red Bull four hundred and eighty five, McLaren four hundred and eighty four. One point."
+  },
+  {
+   "type": "verdict",
+   "kicker": "Six winners in 2026",
+   "lines": [
+    "Antonelli 10,",
+    "Verstappen 5."
+   ],
+   "color": "#C9A96E",
+   "question": "Who was your driver of the season?",
+   "dur": 4.2,
+   "say": "Antonelli ten, Verstappen five, Russell and Norris three each, Hamilton and Leclerc one. Who was your driver of the season?"
+  }
+ ]
+}
