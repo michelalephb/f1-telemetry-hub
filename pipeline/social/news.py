@@ -384,3 +384,52 @@ def title_caption(p) -> str:
         f"ℹ️ Official standings after round {st['after_round']}. Ties go to countback.",
         "💾 Save this and check it after every race.\n💬 Who finishes second? Tell us below.",
         FOOTER, " ".join(["#F1", "#Formula1", event_tag(p.event), "#F1Standings", "#RaceWeek"])))
+
+
+# ---------------------------------------------------------------- off season: breaking news and F1 updates
+
+def _wrap(text: str, width: int) -> list[str]:
+    import textwrap
+    return textwrap.wrap(str(text), width=width, break_long_words=False) or [""]
+
+
+def breaking_story(spec: dict):
+    """Breaking news or an F1 update as a 9:16 story (Michel, 6 Dec 2026: "start post breaking news and f1
+    general updates. Make those as stories. Add a link to the website to every story"). Instagram does not let
+    an automated tool add a link sticker, so the website is the largest call to action on the card, with
+    "link in bio". spec: {kicker, headline, lines[], sources[[name, url]], date}. No photos: text and data only."""
+    from . import style as S
+    from .render import H_REEL
+    c = P.Card(H_REEL, story=True)
+    y = c.top
+    c.logo(0.06, y, 0.22)
+    if spec.get("date"):
+        c.text(0.94, y, str(spec["date"]).upper(), 13, color=P.MUTED, weight=500, ha="right", track=True)
+    c.rule(0.06, 0.94, y - 0.022)
+    kicker = (spec.get("kicker") or "F1 UPDATE").upper()
+    y -= 0.075
+    c.text(0.06, y, kicker, 18, color=P.GOLD if kicker.startswith("BREAKING") else P.CYAN, weight=700, ha="left",
+           track=True)
+    y -= 0.055
+    for ln in _wrap(spec["headline"], 26)[:4]:
+        c.text(0.06, y, ln, 46, weight=300, ha="left")
+        y -= 0.042
+    y -= 0.025
+    c.rule(0.06, 0.94, y + 0.012, color="#232D3F", lw=0.8)
+    for item in (spec.get("lines") or [])[:4]:
+        y -= 0.012
+        for k, ln in enumerate(_wrap(item, 52)[:3]):
+            c.text(0.06 if k == 0 else 0.085, y, ("•  " if k == 0 else "") + ln, 20, weight=300, ha="left")
+            y -= 0.026
+        y -= 0.010
+    src = ", ".join(s[0] if isinstance(s, (list, tuple)) else str(s) for s in (spec.get("sources") or []))
+    if src:
+        c.text(0.06, y - 0.01, f"Sources: {src}", 12, color=P.MUTED, weight=300, ha="left")
+    # the website, as large as the headline area allows: the call to action on every story
+    yb = c.bottom + 0.085
+    c.fig.add_artist(plt.Rectangle((0.06, yb - 0.035), 0.88, 0.07, transform=c.fig.transFigure, facecolor="#141923",
+                                   edgecolor=P.CYAN, linewidth=1.4))
+    c.text(0.5, yb + 0.010, S.SITE.upper(), 26, color=P.CYAN, weight=600, track=True)
+    c.text(0.5, yb - 0.016, "MORE DATA ON THE WEBSITE   LINK IN BIO", 12, color=P.TEXT, weight=500, track=True)
+    c.footer()
+    return c

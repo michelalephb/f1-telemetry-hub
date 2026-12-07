@@ -169,6 +169,9 @@ def handle(sb, ig: Instagram | None, sid: str, kind: str, story: str, out: Path,
 
 REQUIRE_APPROVAL = True        # Michel, 21 Nov: "I need to see the Reels before publishing"
 REELS_ONLY = True              # Michel, 22 Nov: "moving forward it will be reels only" (no stories, no carousels)
+# Michel, 6 Dec 2026: breaking news and F1 updates as stories, with the website on every one; they post on their
+# own once two outlets confirm the news (spec rows in ig_news, rendered by news.breaking_story)
+NEWS_PREFIX = "NEWS_"
 
 
 # Michel, 4 Dec 2026: "Do not post anything anymore about 24, 25. Focus on 2026 entirely from today onwards."
@@ -341,7 +344,7 @@ def publish_jobs(sb, ig, jobs: list, checks: dict) -> tuple[list, int]:
     report, failed = [], 0
     for jsid, kind, built in jobs:
         entry = {"session_id": jsid, "kind": kind, "story": "session", "checks": checks, "caption": built["caption"]}
-        if REELS_ONLY and kind != "reel":
+        if REELS_ONLY and kind != "reel" and not (kind == "story" and jsid.startswith(NEWS_PREFIX)):
             log.info("reels only: %s %s not posted", kind, jsid)
             report.append(entry | {"status": "skipped (reels only)"})
             continue
@@ -629,6 +632,28 @@ def cmd_news(a) -> int:
     from ..openf1 import OpenF1
     sb = store.client()
     ig = connect(sb, a.dry_run)
+    if a.news.upper().startswith("SPEC:"):       # breaking news or an F1 update from an ig_news row (Michel, 6 Dec)
+        nid = a.news.split(":", 1)[1].strip()
+        spec = (sb.table("ig_news").select("*").eq("id", nid).limit(1).execute().data or [None])[0]
+        if not spec:
+            log.error("no ig_news row %s", nid)
+            return 1
+        if len(spec.get("sources") or []) < 2:
+            log.error("news %s: needs two outlets, has %d", nid, len(spec.get("sources") or []))
+            return 1
+        sid = NEWS_PREFIX + nid.upper()
+        row = post_row(sb, sid, "story", "session") if ig is not None else None
+        if row and row["status"] == "published":
+            log.info("news %s already published", nid)
+            return 0
+        img = news.breaking_story(spec).save(Path(a.out) / f"news_{nid}.jpg")
+        print("NEWS_SPEC_JSON " + json.dumps({k: spec.get(k) for k in ("id", "kicker", "headline", "lines", "sources")}))
+        jobs = [(sid, "story", {"video": None, "cover": None, "files": [img], "caption": spec["headline"]})]
+        report, failed = publish_jobs(sb, ig, jobs, {"news": nid, "manual": True})
+        if ig is not None:
+            sb.table("ig_posts").update({"content": f"news {nid}"}).eq("session_id", sid).eq("kind", "story").execute()
+            sb.table("ig_news").update({"status": "posted" if not failed else "failed"}).eq("id", nid).execute()
+        return finish(report, a.out, failed)
     w = where_are_we(OpenF1(), datetime.now(TZ))
     p = preview.load(w["season"], w["round"])
     preview.set_event(p)

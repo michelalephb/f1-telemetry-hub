@@ -14,10 +14,39 @@ reach per post is used instead, compared only within the same kind.
 """
 from __future__ import annotations
 
+import json
 import logging
 from datetime import date, datetime, timedelta, timezone
 
 log = logging.getLogger(__name__)
+
+BEST_TZ = "America/Los_Angeles"
+RUN_HOURS = (0, 3, 6, 9, 12, 15, 18, 21)        # the scheduled task runs at :31 past these hours (PT)
+DEFAULT_HOUR = 12
+
+
+def best_hour(bt: dict, weekday: int, hours=RUN_HOURS, default: int = DEFAULT_HOUR) -> int:
+    """The run hour whose posting window scores best for today. A post sent at h:31 is live through the hours
+    after it, so a run is scored on its own hour plus the next two (half weight). Uses the weekday x hour grid
+    when Upload-Post has one, else the 24 hour profile; no data, the default hour."""
+    grid = bt.get("by_day_hour") or []
+    row = grid[weekday] if len(grid) == 7 else None
+    prof = row if row else [h.get("score") if isinstance(h, dict) else h for h in (bt.get("by_hour") or [])]
+    vals = []
+    for h in range(24):
+        v = prof[h] if h < len(prof) else None
+        if isinstance(v, dict):
+            v = v.get("score")
+        vals.append(float(v) if v is not None else None)
+    if not any(v is not None for v in vals):
+        return default
+
+    def window(h):
+        parts = [(vals[h % 24], 1.0), (vals[(h + 1) % 24], 0.5), (vals[(h + 2) % 24], 0.5)]
+        known = [(v, w) for v, w in parts if v is not None]
+        return sum(v * w for v, w in known) / sum(w for _, w in known) if known else -1.0
+    return max(hours, key=lambda h: (window(h), -abs(h - default)))
+
 
 GROUPS = ("preview", "strategy", "braking", "conditions", "history", "lap", "gears", "raceday", "rain", "news")
 
@@ -100,6 +129,17 @@ def cmd_metrics(a) -> int:
             log.info("profile: %s followers", prof.get("followers"))
     except Exception as e:
         log.warning("no profile analytics: %s", e)
+    try:                                         # today's posting hour from our followers' activity
+        bt = up.best_times(BEST_TZ, top=24, refresh=True)
+        pick = best_hour(bt, date.today().weekday(), RUN_HOURS)
+        sb.table("ig_best_times").upsert({"day": today, "tz": BEST_TZ, "source": bt.get("source"),
+                                          "hour": pick, "raw": bt}, on_conflict="day").execute()
+        log.info("best time today: %s:31 %s (source %s, confidence %s)", pick, BEST_TZ, bt.get("source"),
+                 bt.get("confidence"))
+        print("BEST_TIMES_JSON " + json.dumps({"hour": pick, "source": bt.get("source"), "confidence": bt.get("confidence"),
+                                               "best_times": bt.get("best_times"), "warnings": bt.get("warnings")}))
+    except Exception as e:
+        log.warning("no best times: %s", e)
     print(f"{'metrics':>20}  {done} posts measured, {fail} failed, {len(rows)} published in 21 days")
     return 0
 

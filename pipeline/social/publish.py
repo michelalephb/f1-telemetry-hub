@@ -180,6 +180,18 @@ class UploadPost:
         m = ig.get("post_metrics")
         return dict(m, media_product_type=ig.get("media_product_type")) if m else None
 
+    def best_times(self, tz: str = "America/Los_Angeles", top: int = 24, refresh: bool = False) -> dict:
+        """When our followers are online (Instagram audience activity when the insights permission is granted,
+        else our own posts against our median post): docs.upload-post.com/api/best-times. Michel, 6 Dec 2026:
+        "Find the optimal time for each day based on my followers"."""
+        params = {"platform": "instagram", "profile_username": self.user, "timezone": tz, "top": top}
+        if refresh:
+            params["refresh"] = "true"
+        r = self.http.get(f"{UP_HOST}/uploadposts/best-times", headers=self._headers(), params=params, timeout=60)
+        if r.status_code >= 400:
+            raise IGError(f"upload-post best times: HTTP {r.status_code}: {r.text[:200]}")
+        return r.json()
+
     def profile_analytics(self) -> dict | None:
         r = self.http.get(f"{UP_HOST}/analytics/{self.user}", headers=self._headers(),
                           params={"platforms": "instagram"}, timeout=60)
