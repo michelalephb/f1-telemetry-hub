@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import Countdown from '@/components/Countdown'
 import Flag from '@/components/Flag'
+import SeasonFinale from '@/components/SeasonFinale'
 import TrackThumb from '@/components/TrackThumb'
 import { Failed, Loading, useAsync } from '@/components/useAsync'
 import { getEvents, getLatestSeason, getSessions } from '@/lib/api'
@@ -32,6 +33,7 @@ export default function Home() {
 
   return (
     <div className="flex flex-col gap-6">
+      <SeasonFinale />
       <div>
         <p className="text-xs uppercase tracking-widest text-mute">{season ?? ''} season</p>
         <h1 className="mt-1 font-head text-3xl font-bold sm:text-4xl">Every lap. Every corner.</h1>
