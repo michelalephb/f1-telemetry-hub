@@ -2148,9 +2148,11 @@ def race_trace(p, rows: list[dict], laps: int, out: Path, hook: list[str], sub: 
 def official_final(p, RR: dict) -> None:
     """Official classification from the checked session report (penalties, official gaps): keep the top trace rows
     that match it and label them with the official gaps."""
-    from .gp_facts import SESSION_NEWS
+    from .gp_facts import OFFICIAL_RACE_GAPS, SESSION_NEWS
     off = [it for it in SESSION_NEWS.get(p.title, {}).get(p.season, {}).get("R", []) if it.get("title", "").lower().startswith(("verstappen wins",)) or
            (it.get("standings") and "laps" in str(it["standings"][0][1]))]
+    if not off and OFFICIAL_RACE_GAPS.get(p.title, {}).get(p.season):
+        off = [OFFICIAL_RACE_GAPS[p.title][p.season]]   # highlight Reels of past rounds (Suzuka 2026: PIA +13.722, timing said 13.5)
     if not off:
         return
     st = off[0]["standings"]
