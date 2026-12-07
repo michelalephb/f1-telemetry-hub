@@ -2463,6 +2463,102 @@ def _t_at(car: dict, s: float) -> float:
     return float(np.interp(s, car["s"], car["t"]))
 
 
+def duel_lap_data(oc, year: int, ck: int, lap_no: int, a: str, b: str, rot: float) -> dict:
+    """One race lap, two cars (Michel, 6 Dec 2026, reference f1.apex.metrics: Yas Marina lap 57, VER vs PIA).
+    Each car's own telemetry for that lap (_lap_tel), its official line crossings (lap start, start plus lap time),
+    its compound and the laps on that set counting this one (OpenF1 tyre_age_at_start plus laps since the stint
+    began, plus one)."""
+    sk = _session(oc, year, ck, "Race")
+    codes, cols = _codes(oc, sk)
+    num = {v: k for k, v in codes.items()}
+    laps = oc.frame("laps", session_key=sk)
+    n_laps = int(laps.loc[laps["lap_duration"].notna(), "lap_number"].max())
+    cars = []
+    for c in (a, b):
+        lp = laps[(laps["driver_number"] == num[c]) & (laps["lap_number"] == lap_no)]
+        if lp.empty or pd.isna(lp.iloc[0]["lap_duration"]):
+            raise ValueError(f"no lap {lap_no} for {c}")
+        lp = lp.iloc[0]
+        tel = _lap_tel(oc, sk, lp, rot)
+        tel, _ = drop_stale(tel, ("t", "dist", "speed", "throttle", "brake", "gear", "x", "y"))
+        tel = {k: [round(float(q), 2) for q in v] if isinstance(v, (list, np.ndarray)) else v for k, v in tel.items()}
+        st = oc.frame("stints", session_key=sk, driver_number=num[c])
+        comp, age = None, None
+        for _, s in st.iterrows():
+            if pd.notna(s["lap_start"]) and pd.notna(s["lap_end"]) and s["lap_start"] <= lap_no <= s["lap_end"]:
+                comp = str(s["compound"]).upper()
+                a0 = s.get("tyre_age_at_start")
+                age = int((a0 if pd.notna(a0) else 0) + lap_no - int(s["lap_start"]) + 1)
+        start = pd.Timestamp(lp["date_start"]).timestamp()
+        cars.append(tel | {"code": c, "color": cols.get(c), "start": round(start, 3),
+                           "end": round(start + float(lp["lap_duration"]), 3), "compound": comp, "tyre_laps": age})
+    t0 = min(x["start"] for x in cars)
+    for x in cars:                                   # seconds from the first line crossing, keeps the JSON short
+        x["start"], x["end"] = round(x["start"] - t0, 3), round(x["end"] - t0, 3)
+    return {"lap": lap_no, "n_laps": n_laps, "cars": cars}
+
+
+def duel_lap_story(D: dict, corners: list | None = None) -> dict:
+    """Who led into the lap and by how much, who led out of it, and where the order changed. Distances are each
+    car's own (integrated speed) scaled to a common lap length, so both cross the line at the same distance and the
+    gaps at the line equal the official timing gaps. Positive gap: that car ahead."""
+    A, B = D["cars"]
+    Lc = (A["dist"][-1] + B["dist"][-1]) / 2
+    prog = {}
+    for x in (A, B):
+        t = np.asarray(x["t"], float)
+        t = t * (x["end"] - x["start"]) / t[-1]                 # own clock pinned to the official lap time
+        d = np.asarray(x["dist"], float) * Lc / x["dist"][-1]
+        prog[x["code"]] = (t + x["start"], d)
+    start_lead = A if A["start"] <= B["start"] else B
+    end_lead = A if A["end"] <= B["end"] else B
+    gap_in = abs(A["start"] - B["start"])
+    gap_out = abs(A["end"] - B["end"])
+    T = np.linspace(max(A["start"], B["start"]), min(A["end"], B["end"]), 4000)
+    pa = np.interp(T, *prog[A["code"]])
+    pb = np.interp(T, *prog[B["code"]])
+    diff = pa - pb
+    flips = np.where(np.sign(diff[1:]) != np.sign(diff[:-1]))[0]
+    passes = []
+    for i in flips:
+        w = A if diff[i + 1] > 0 else B
+        l_ = B if w is A else A
+        passes.append({"by": w["code"], "on": l_["code"], "t": float(T[i + 1]), "d": float(pa[i + 1])})
+    out = {"Lc": float(Lc), "lead_in": start_lead["code"], "gap_in": round(gap_in, 3), "lead_out": end_lead["code"],
+           "gap_out": round(gap_out, 3), "passes": passes,
+           "lap_s": {x["code"]: round(x["end"] - x["start"], 3) for x in (A, B)}}
+    if passes and corners:
+        d0 = passes[-1]["d"]
+        ahead = [c for c in corners if c[1] >= d0 - 60]
+        if ahead and ahead[0][1] - d0 <= 450:
+            out["where"] = f"into Turn {ahead[0][0]}"
+        else:
+            behind = [c for c in corners if c[1] < d0]
+            if behind:
+                out["where"] = f"after Turn {behind[-1][0]}"
+        # top speed of each car on the run to the pass (the 1,200 m before it)
+        for x in (A, B):
+            d = np.asarray(x["dist"], float) * Lc / x["dist"][-1]
+            m = (d >= d0 - 1200) & (d <= d0 + 50)
+            if m.any():
+                out.setdefault("vmax", {})[x["code"]] = int(round(float(np.max(np.asarray(x["speed"], float)[m]))))
+    return out
+
+
+def corner_dists(lap: dict, corners: list) -> list[tuple[str, float]]:
+    """Corner markers [(number, letter, x, y)] placed on a lap: (label, distance along the lap), in lap order.
+    Markers further than 6% of the map from the lap are left out."""
+    x, y, d = (np.asarray(lap[k], float) for k in ("x", "y", "dist"))
+    span = max(np.ptp(x), np.ptp(y))
+    out = []
+    for n, letter, cx, cy in corners:
+        h = np.hypot(x - cx, y - cy)
+        i = int(np.argmin(h))
+        if h[i] <= 0.06 * span:
+            out.append((f"{n}{letter}", float(d[i])))
+    return sorted(out, key=lambda c: c[1])
+
+
 def battle_zone(p, ref: dict, D: dict, out: Path, hook: list[str], sub: str,
                 src: str = "Speed traces: official car data, gaps from timing line crossings", mark: str | None = None) -> Path:
     """One corner sequence, two cars, last laps (Michel, 21 Nov). Per lap the two speed traces race each other
@@ -4002,6 +4098,53 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
                    GHOST_NOTES.get((p.title, kind), ""),
                    "📐 Lap times: official timing via OpenF1. Each car runs on its own lap clock.",
                    "💬 Who are you backing this weekend?")              # one plain fan question (Michel, 20 Nov)
+    elif kind.startswith("duel_lap_"):           # one race lap, two cars (Michel, 6 Dec 2026, f1.apex.metrics reference)
+        from . import reels_cam
+        parts = kind.split("_")                  # duel_lap_<lap>_<a>_<b>
+        if len(parts) != 5 or not parts[2].isdigit():
+            return None
+        lap_no, a_, b_ = int(parts[2]), parts[3].upper(), parts[4].upper()
+        try:
+            D = duel_lap_data(oc, p.season, ck, lap_no, a_, b_, rot)
+        except Exception as e:
+            log.warning("%s: data not in: %s", kind, e)
+            return None
+        log.info("DUEL_LAP_JSON " + json.dumps(D, separators=(",", ":")))
+        S0 = duel_lap_story(D)
+        F_ = min(D["cars"], key=lambda x: x["end"] - x["start"])
+        lapF = dict(F_, dist=[q * S0["Lc"] / F_["dist"][-1] for q in F_["dist"]])
+        cs = corner_dists(lapF, p.corners or [])
+        S = duel_lap_story(D, cs)
+        log.info("DUEL_LAP_STORY " + json.dumps(S, separators=(",", ":")))
+        nm = lambda c_: LAST_NAMES.get(c_, c_)
+        lead, other = S["lead_in"], (b_ if S["lead_in"] == a_ else a_)
+        n_ = D["n_laps"]
+        when = f"Lap {lap_no} of {n_}."
+        hook = ([when, f"{nm(other)} {S['gap_in']:.2f} s behind {nm(lead)}."] if S["passes"]
+                else [when, f"{nm(lead)} against {nm(other)}."])
+        reels_cam.duel_lap(p, D, S, video, hook, f"{name} {p.season} race, lap {lap_no}",
+                           names={c_: nm(c_) for c_ in (a_, b_)}, corners=cs)
+        by = {x["code"]: x for x in D["cars"]}
+
+        def tyre_(x):
+            if not x.get("compound"):
+                return ""
+            return f" on {x['compound'].lower()}s" + (f" (lap {x['tyre_laps']} on the set)" if x.get("tyre_laps") else "")
+        story_ = (f"{nm(other)} began the lap {S['gap_in']:.2f} s behind {nm(lead)} and "
+                  + (f"finished it {S['gap_out']:.2f} s ahead." if S["lead_out"] == other else
+                     f"finished it {S['gap_out']:.2f} s behind."))
+        if S["passes"]:
+            ps = S["passes"][-1]
+            story_ += f" {nm(ps['by'])} passed {nm(ps['on'])}" + (f" {S['where']}." if S.get("where") else ".")
+        vm = S.get("vmax") or {}
+        cap = _cap(p, kind, f"🎬 Lap {lap_no} of {n_}, {name} {p.season}: {story_}",
+                   "\n".join(f"⏱️ {drv(c_, p.colors)} {lap_time(round(S['lap_s'][c_] * 1000))}{tyre_(by[c_])}"
+                             for c_ in sorted(S["lap_s"], key=S["lap_s"].get)) +
+                   (("\n💨 Top speed on the run to the pass: " +
+                     ", ".join(f"{c_} {v} km/h" for c_, v in sorted(vm.items(), key=lambda kv: -kv[1]))) if vm else ""),
+                   "📐 OpenF1 car data and location. Gaps from the official line crossings; each car's distance "
+                   "is scaled to one lap length so both meet the line together.",
+                   "💬 Who was your favourite driver today?")
     elif kind.startswith("replay_") or kind.startswith("replaysprint_"):   # race replay, every car (Michel, 23 Nov)
         from . import reels_cam
         parts = kind.split("_")
