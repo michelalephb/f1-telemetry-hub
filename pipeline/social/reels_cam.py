@@ -1066,7 +1066,7 @@ def longrun_dots(p, teams: list[dict], out: Path, hook: list[str], sub: str, rac
 
 def duel_lap(p, D: dict, S: dict, out: Path, hook: list[str], sub: str, names: dict | None = None,
              corners: list | None = None, speed: float = 5.0, slow: float = 1.25, slow_win: float = 5.0,
-             src: str = "Telemetry: OpenF1 car data. Gaps: official line crossings") -> Path:
+             src: str = "Telemetry: OpenF1 car data. Gaps: official line crossings", kicker: str | None = None) -> Path:
     """One race lap, two cars (Michel, 6 Dec 2026; reference f1.apex.metrics, Yas Marina lap 57 VER vs PIA).
     Our track map instead of broadcast footage: both cars move along the lap on one clock, the gap between them
     live (who is ahead in words). Under it a panel per driver (speed, gear, throttle and brake bars, compound and
@@ -1093,11 +1093,14 @@ def duel_lap(p, D: dict, S: dict, out: Path, hook: list[str], sub: str, names: d
 
     c = P.Card(H_REEL, story=True)
     c.header(p)
+    dy = 0.024 if kicker else 0.0                # the kicker sits under the header rule, the hook moves down
+    if kicker:                                   # series line in champagne, e.g. 2026 TOP MOMENTS (7 Dec 2026)
+        c.text(0.5, 0.836, kicker.upper(), 15, color=P.GOLD, weight=600, track=True)
     for k, s in enumerate(hook):
-        c.text(0.5, 0.83 - k * 0.042, s, 44, weight=300)
-    banner = c.text(0.5, 0.83 - len(hook) * 0.042 - 0.005, sub.upper(), 15, color=P.CYAN, weight=600, track=True)
+        c.text(0.5, 0.83 - dy - k * 0.042, s, 44, weight=300)
+    banner = c.text(0.5, 0.83 - dy - len(hook) * 0.042 - 0.005, sub.upper(), 15, color=P.CYAN, weight=600, track=True)
 
-    ax = c.fig.add_axes([0.05, 0.575, 0.90, 0.165])
+    ax = c.fig.add_axes([0.05, 0.575, 0.90, 0.165 - dy])
     ax.set_aspect("equal"), ax.axis("off")
     pad = 0.06 * max(np.ptp(MX), np.ptp(MY))
     ax.set_xlim(MX.min() - pad, MX.max() + pad), ax.set_ylim(MY.min() - pad, MY.max() + pad)
