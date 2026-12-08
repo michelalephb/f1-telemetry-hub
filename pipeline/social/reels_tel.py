@@ -2680,7 +2680,8 @@ TOP_MOMENTS = {
         "hook": ["Last lap in Baku.", "Verstappen in the slipstream."],
         "lead": "Baku 2026, the final lap. Russell held off Verstappen to win by 0.196 s, the closest finish "
                 "of the season.",
-        "src": "Margin: Al Jazeera, theScore, Sky Sports."},
+        "src": "Margin: Al Jazeera, theScore, Sky Sports.",
+        "finish": ("RUS", "VER", 0.196)},
     (2026, 5, "duel_lap_62_HAM_VER"): {
         "kicker": "2026 top moments  ·  best overtakes",
         "hook": ["Hamilton hunts Verstappen.", "Montreal, for P2."],
@@ -2698,7 +2699,8 @@ TOP_MOMENTS = {
         "hook": ["Las Vegas, last lap.", "Verstappen against Norris."],
         "lead": "Las Vegas 2026, the final lap. The lead changed hands again and again; Verstappen won by 0.639 s "
                 "from Norris.",
-        "src": "Margin and lead changes: formula1.com and RACER."},
+        "src": "Margin and lead changes: formula1.com and RACER.",
+        "finish": ("VER", "NOR", 0.639)},
 }
 SEASON_QUESTION = "💬 Who was your driver of the 2026 season?"
 
@@ -4160,6 +4162,18 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
         except Exception as e:
             log.warning("%s: data not in: %s", kind, e)
             return None
+        tm = TOP_MOMENTS.get((p.season, p.round, kind))
+        fin = tm and tm.get("finish")
+        if fin and lap_no == D["n_laps"]:
+            # last lap: the line crossings are pinned to the official classification. OpenF1 lap timing put VER
+            # 0.003 s ahead at the flag in Baku 2026, where Russell won by 0.196 s. Both lap times stay as timed;
+            # the trailing car's whole lap moves, so the gap into the lap absorbs the difference.
+            cb = {x["code"]: x for x in D["cars"]}
+            shift = cb[fin[0]]["end"] + fin[2] - cb[fin[1]]["end"]
+            cb[fin[1]]["start"] = round(cb[fin[1]]["start"] + shift, 3)
+            cb[fin[1]]["end"] = round(cb[fin[1]]["end"] + shift, 3)
+            log.info("%s: last lap pinned to the official result, %s %.3f s behind %s (moved %.3f s)",
+                     kind, fin[1], fin[2], fin[0], shift)
         log.info("DUEL_LAP_JSON " + json.dumps(D, separators=(",", ":")))
         S0 = duel_lap_story(D)
         F_ = min(D["cars"], key=lambda x: x["end"] - x["start"])
@@ -4173,7 +4187,6 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
         when = f"Lap {lap_no} of {n_}."
         hook = ([when, f"{nm(other)} {S['gap_in']:.2f} s behind {nm(lead)}."] if S["passes"]
                 else [when, f"{nm(lead)} against {nm(other)}."])
-        tm = TOP_MOMENTS.get((p.season, p.round, kind))
         if tm:
             hook = tm["hook"]
         reels_cam.duel_lap(p, D, S, video, hook, f"{name} {p.season} race, lap {lap_no} of {n_}",
@@ -4198,7 +4211,8 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
                                  for c_ in sorted(S["lap_s"], key=S["lap_s"].get)) +
                        (("\n💨 Top speed on the run to the pass: " +
                          ", ".join(f"{c_} {v} km/h" for c_, v in sorted(vm.items(), key=lambda kv: -kv[1]))) if vm else ""),
-                       f"📐 {tm['src']} Telemetry: OpenF1 car data and location; gaps from the official line crossings.",
+                       f"📐 {tm['src']} Telemetry: OpenF1 car data and location; gaps from the official line crossings"
+                       + ("; the finishing gap is the official result." if fin and lap_no == D["n_laps"] else "."),
                        SEASON_QUESTION).replace("#RaceWeek", "#F1Highlights")
         else:
             cap = _cap(p, kind, f"🎬 Lap {lap_no} of {n_}, {name} {p.season}: {story_}",
