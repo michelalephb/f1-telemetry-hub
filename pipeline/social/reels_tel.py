@@ -2665,6 +2665,44 @@ LAST_NAMES = {"VER": "Verstappen", "ANT": "Antonelli", "RUS": "Russell", "LEC": 
               "NOR": "Norris", "PIA": "Piastri", "HAD": "Hadjar", "ALO": "Alonso", "GAS": "Gasly", "SAI": "Sainz",
               "ALB": "Albon", "COL": "Colapinto", "LIN": "Lindblad", "BOR": "Bortoleto", "HUL": "Hulkenberg",
               "BEA": "Bearman", "OCO": "Ocon", "LAW": "Lawson", "STR": "Stroll", "BOT": "Bottas", "PER": "Perez"}
+# 2026 top moments, replayed in the duel lap format (Michel, 7 Dec 2026: "Find me the top moments and let's replay
+# them. Best overtakes. Best wins. Closest finishes. Masterclass drives."). (season, round, kind) -> kicker, two hook
+# lines, the story told before the lap, and where its facts come from (two outlets each; lap numbers also in our timing).
+TOP_MOMENTS = {
+    (2026, 13, "duel_lap_50_ANT_RUS"): {
+        "kicker": "2026 top moments  ·  masterclass",
+        "hook": ["From 19th on the grid.", "The pass for the win."],
+        "lead": "Monza 2026. Antonelli started 19th after an engine penalty and won his home Grand Prix by 3.857 s. "
+                "This is lap 50 of 53, the pass on Russell for the lead.",
+        "src": "Grid, penalty and margin: formula1.com and The Race."},
+    (2026, 15, "duel_lap_51_RUS_VER"): {
+        "kicker": "2026 top moments  ·  closest finish",
+        "hook": ["Last lap in Baku.", "Verstappen in the slipstream."],
+        "lead": "Baku 2026, the final lap. Russell held off Verstappen to win by 0.196 s, the closest finish "
+                "of the season.",
+        "src": "Margin: Al Jazeera, theScore, Sky Sports."},
+    (2026, 5, "duel_lap_62_HAM_VER"): {
+        "kicker": "2026 top moments  ·  best overtakes",
+        "hook": ["Hamilton hunts Verstappen.", "Montreal, for P2."],
+        "lead": "Montreal 2026. Hamilton closed to within a second of Verstappen with 13 laps to go and made "
+                "the move for P2 stick on lap 62 of 68.",
+        "src": "Lap and laps to go: Sky Sports, RACER and our timing."},
+    (2026, 11, "duel_lap_16_VER_HAM"): {
+        "kicker": "2026 top moments  ·  best overtakes",
+        "hook": ["Hamilton had the undercut.", "Verstappen had Turn 1."],
+        "lead": "Hungaroring 2026. Ferrari undercut Verstappen with Hamilton's stop on lap 14. Two laps later "
+                "Verstappen braked later into Turn 1 and took P3 back.",
+        "src": "Laps and the move: GPblog and formula1.com."},
+    (2026, 21, "duel_lap_50_VER_NOR"): {
+        "kicker": "2026 top moments  ·  closest finish",
+        "hook": ["Las Vegas, last lap.", "Verstappen against Norris."],
+        "lead": "Las Vegas 2026, the final lap. The lead changed hands again and again; Verstappen won by 0.639 s "
+                "from Norris.",
+        "src": "Margin and lead changes: formula1.com and RACER."},
+}
+SEASON_QUESTION = "💬 Who was your driver of the 2026 season?"
+
+
 REPLAY_HOOKS = {                                 # (GP key, season, kind) -> two hook lines, anticipation (Qatar 2026 week)
     ("YAS MARINA", 2021, "replayff1_2021_58_58"): ["One lap.", "One title."],     # Michel, 1 Dec: the 2021 last lap
     ("YAS ISLAND", 2021, "replayff1_2021_58_58"): ["One lap.", "One title."],
@@ -4135,8 +4173,11 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
         when = f"Lap {lap_no} of {n_}."
         hook = ([when, f"{nm(other)} {S['gap_in']:.2f} s behind {nm(lead)}."] if S["passes"]
                 else [when, f"{nm(lead)} against {nm(other)}."])
-        reels_cam.duel_lap(p, D, S, video, hook, f"{name} {p.season} race, lap {lap_no}",
-                           names={c_: nm(c_) for c_ in (a_, b_)}, corners=cs)
+        tm = TOP_MOMENTS.get((p.season, p.round, kind))
+        if tm:
+            hook = tm["hook"]
+        reels_cam.duel_lap(p, D, S, video, hook, f"{name} {p.season} race, lap {lap_no} of {n_}",
+                           names={c_: nm(c_) for c_ in (a_, b_)}, corners=cs, kicker=tm and tm["kicker"])
         by = {x["code"]: x for x in D["cars"]}
 
         def tyre_(x):
@@ -4150,14 +4191,24 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
             ps = S["passes"][-1]
             story_ += f" {nm(ps['by'])} passed {nm(ps['on'])}" + (f" {S['where']}." if S.get("where") else ".")
         vm = S.get("vmax") or {}
-        cap = _cap(p, kind, f"🎬 Lap {lap_no} of {n_}, {name} {p.season}: {story_}",
-                   "\n".join(f"⏱️ {drv(c_, p.colors)} {lap_time(round(S['lap_s'][c_] * 1000))}{tyre_(by[c_])}"
-                             for c_ in sorted(S["lap_s"], key=S["lap_s"].get)) +
-                   (("\n💨 Top speed on the run to the pass: " +
-                     ", ".join(f"{c_} {v} km/h" for c_, v in sorted(vm.items(), key=lambda kv: -kv[1]))) if vm else ""),
-                   "📐 OpenF1 car data and location. Gaps from the official line crossings; each car's distance "
-                   "is scaled to one lap length so both meet the line together.",
-                   "💬 Who was your favourite driver today?")
+        if tm:                                   # top moment: the story first, the season question, no race week tag
+            cap = _cap(p, kind, f"🏆 {tm['lead']}",
+                       f"🎬 Lap {lap_no} of {n_}: {story_}",
+                       "\n".join(f"⏱️ {drv(c_, p.colors)} {lap_time(round(S['lap_s'][c_] * 1000))}{tyre_(by[c_])}"
+                                 for c_ in sorted(S["lap_s"], key=S["lap_s"].get)) +
+                       (("\n💨 Top speed on the run to the pass: " +
+                         ", ".join(f"{c_} {v} km/h" for c_, v in sorted(vm.items(), key=lambda kv: -kv[1]))) if vm else ""),
+                       f"📐 {tm['src']} Telemetry: OpenF1 car data and location; gaps from the official line crossings.",
+                       SEASON_QUESTION).replace("#RaceWeek", "#F1Highlights")
+        else:
+            cap = _cap(p, kind, f"🎬 Lap {lap_no} of {n_}, {name} {p.season}: {story_}",
+                       "\n".join(f"⏱️ {drv(c_, p.colors)} {lap_time(round(S['lap_s'][c_] * 1000))}{tyre_(by[c_])}"
+                                 for c_ in sorted(S["lap_s"], key=S["lap_s"].get)) +
+                       (("\n💨 Top speed on the run to the pass: " +
+                         ", ".join(f"{c_} {v} km/h" for c_, v in sorted(vm.items(), key=lambda kv: -kv[1]))) if vm else ""),
+                       "📐 OpenF1 car data and location. Gaps from the official line crossings; each car's distance "
+                       "is scaled to one lap length so both meet the line together.",
+                       "💬 Who was your favourite driver today?")
     elif kind.startswith("replay_") or kind.startswith("replaysprint_"):   # race replay, every car (Michel, 23 Nov)
         from . import reels_cam
         parts = kind.split("_")

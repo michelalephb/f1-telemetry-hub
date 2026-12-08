@@ -110,7 +110,8 @@ def race(st: RaceStory, meta: dict, kind: str) -> str:
 SESSION_WORDS = ("qualifying", "Qualifying", "takes pole", "takes Sprint pole", "Driver of the day", "Q3", "FP1", "FP2", "FP3", "practice", "grid", "race lap", "Race", "sprint")
 
 
-FAN_QUESTIONS = ("💬 Who was your favourite driver today?", "💬 Who are you backing this weekend?")
+FAN_QUESTIONS = ("💬 Who was your favourite driver today?", "💬 Who are you backing this weekend?",
+                 "💬 Who was your driver of the 2026 season?")      # off season highlights (7 Dec 2026)
 
 
 def fan_question(s: str) -> str:

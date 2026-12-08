@@ -94,3 +94,15 @@ def test_render_smoke(tmp_path):
                              "Yas Marina 2026 race, lap 57", names={"VER": "Verstappen", "PIA": "Piastri"},
                              corners=[("9", 4000.0)], speed=30.0, slow=10.0)
     assert out.exists() and out.stat().st_size > 10_000
+
+
+def test_top_moments_have_story_and_sources():
+    """2026 top moments (Michel, 7 Dec 2026): every entry tells the story, names its sources, no hyphens or minus."""
+    from pipeline.social.captions import FAN_QUESTIONS
+    from pipeline.social.reels_tel import SEASON_QUESTION, TOP_MOMENTS
+    assert SEASON_QUESTION in FAN_QUESTIONS
+    for (season, rnd, kind), tm in TOP_MOMENTS.items():
+        assert season == 2026 and 1 <= rnd <= 24 and kind.startswith("duel_lap_")
+        assert len(tm["hook"]) == 2 and tm["kicker"] and tm["lead"] and tm["src"]
+        for s in [*tm["hook"], tm["lead"], tm["src"], tm["kicker"]]:
+            assert "-" not in s and "—" not in s and "–" not in s
