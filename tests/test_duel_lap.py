@@ -106,3 +106,17 @@ def test_top_moments_have_story_and_sources():
         assert len(tm["hook"]) == 2 and tm["kicker"] and tm["lead"] and tm["src"]
         for s in [*tm["hook"], tm["lead"], tm["src"], tm["kicker"]]:
             assert "-" not in s and "—" not in s and "–" not in s
+
+
+def test_last_lap_pinned_to_official_result():
+    """Baku 2026 lap 51: OpenF1 timing put VER 0.003 s ahead at the flag; Russell won by 0.196 s (official)."""
+    from pipeline.social.reels_tel import TOP_MOMENTS
+    D = _duel()                                   # VER laps quicker and passes PIA before the line
+    fin = ("PIA", "VER", 0.196)
+    cb = {x["code"]: x for x in D["cars"]}
+    shift = cb[fin[0]]["end"] + fin[2] - cb[fin[1]]["end"]
+    cb["VER"]["start"] += shift
+    cb["VER"]["end"] += shift
+    S = duel_lap_story(D)
+    assert S["lead_out"] == "PIA" and abs(S["gap_out"] - 0.196) < 1e-3 and S["passes"] == []
+    assert TOP_MOMENTS[(2026, 15, "duel_lap_51_RUS_VER")]["finish"] == ("RUS", "VER", 0.196)
