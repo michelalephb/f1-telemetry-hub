@@ -134,3 +134,9 @@ def test_sources_go_above_the_footer_when_the_reel_has_none():
     parts = out.split("\n\n")
     assert parts[-1].startswith("#") and "RacingNews365" in out
     assert out.index("📐 ") < out.index(SH.QUESTION) < out.index("🔗")
+
+
+def test_event_tag_keeps_accented_letters():
+    from pipeline.social.captions import event_tag
+    assert event_tag("São Paulo Grand Prix") == "#SaoPauloGP"
+    assert event_tag("Mexico City Grand Prix") == "#MexicoCityGP"
