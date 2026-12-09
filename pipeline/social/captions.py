@@ -45,7 +45,9 @@ def paragraphs(*blocks) -> str:
 
 
 def event_tag(event: str) -> str:
-    return "#" + re.sub(r"[^A-Za-z0-9]", "", event.replace("Grand Prix", "GP"))
+    import unicodedata                           # São Paulo -> SaoPaulo, not SoPaulo (8 Dec 2026)
+    plain = unicodedata.normalize("NFKD", event).encode("ascii", "ignore").decode()
+    return "#" + re.sub(r"[^A-Za-z0-9]", "", plain.replace("Grand Prix", "GP"))
 
 
 MAX_TAGS = 5                     # Instagram caps posts at 5 hashtags (since December 2025)
