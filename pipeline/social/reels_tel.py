@@ -1165,6 +1165,8 @@ def _card(p):
 
 
 def _hook(c, lines: list[str], sub: str | None = None, y0: float = 0.80):
+    from . import season_highlights as SH
+    lines = SH.hook(lines)                       # a 2026 highlights Reel tells its moment (8 Dec 2026)
     out = []
     for k, s in enumerate(lines):
         out.append(c.text(0.5, y0 - k * 0.042, s, 44, weight=300))
@@ -4153,6 +4155,7 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
                    "💬 Who are you backing this weekend?")              # one plain fan question (Michel, 20 Nov)
     elif kind.startswith("duel_lap_"):           # one race lap, two cars (Michel, 6 Dec 2026, f1.apex.metrics reference)
         from . import reels_cam
+        from . import season_highlights as SH
         parts = kind.split("_")                  # duel_lap_<lap>_<a>_<b>
         if len(parts) != 5 or not parts[2].isdigit():
             return None
@@ -4190,7 +4193,8 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
         if tm:
             hook = tm["hook"]
         reels_cam.duel_lap(p, D, S, video, hook, f"{name} {p.season} race, lap {lap_no} of {n_}",
-                           names={c_: nm(c_) for c_ in (a_, b_)}, corners=cs, kicker=tm and tm["kicker"])
+                           names={c_: nm(c_) for c_ in (a_, b_)}, corners=cs,
+                           kicker=SH.ACTIVE["category"] if SH.ACTIVE else (tm and tm["kicker"]))
         by = {x["code"]: x for x in D["cars"]}
 
         def tyre_(x):

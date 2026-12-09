@@ -15,6 +15,7 @@ from matplotlib.collections import LineCollection
 from scipy.interpolate import splev, splprep
 
 from . import preview as P
+from . import season_highlights as SH
 from .render import FPS, H_REEL, Reel
 
 PHASE = {"FULL THROTTLE": "#2EE6A6", "BRAKING": "#FF3B3B", "LIFT": "#F5C542"}
@@ -247,6 +248,7 @@ def ghost_years(p, laps: list[dict], out: Path, hook: list[str], sub: str, speed
     Lr = D[-1]
     c = P.Card(H_REEL, story=True)
     c.header(p)
+    hook = SH.hook(hook)                         # 2026 highlights: the plan's hook
     c.text(0.5, 0.835, hook[0], 46, weight=300)
     if len(hook) > 1:
         c.text(0.5, 0.800, hook[1], 46, color=P.GOLD, weight=300)
@@ -343,6 +345,7 @@ def race_replay(p, ref: dict, D: dict, out: Path, hook: list[str], sub: str, spe
     cars = D["cars"]
     c = P.Card(H_REEL, story=True)
     c.header(p)
+    hook = SH.hook(hook)                         # 2026 highlights: the plan's hook
     c.text(0.5, 0.835, hook[0], 46, weight=300)
     if len(hook) > 1:
         c.text(0.5, 0.800, hook[1], 46, color=P.GOLD, weight=300)
@@ -461,7 +464,7 @@ def lap_dna(p, lap: dict, out: Path, hook: list[str], sub: str, official: str | 
 
     c = P.Card(H_REEL, story=True)
     c.header(p)
-    for k, s in enumerate(hook):
+    for k, s in enumerate(SH.hook(hook)):
         c.text(0.5, 0.83 - k * 0.042, s, 44, weight=300)
     c.text(0.5, 0.83 - len(hook) * 0.042 - 0.005, f"{sub}, {speedup}x speed".upper(), 15, color=P.CYAN, weight=600, track=True)
 
@@ -595,7 +598,7 @@ def lap_dna_duel(p, a: dict, b: dict, out: Path, hook: list[str], sub: str, n_se
 
     c = P.Card(H_REEL, story=True)
     c.header(p)
-    for k, s in enumerate(hook):
+    for k, s in enumerate(SH.hook(hook)):
         c.text(0.5, 0.83 - k * 0.042, s, 44, weight=300)
     c.text(0.5, 0.83 - len(hook) * 0.042 - 0.005, f"{sub}, {speedup}x speed".upper(), 15, color=P.CYAN, weight=600, track=True)
     c.text(0.27, 0.712, f"{a['code']}  {a['official']}", 20, color=ca, weight=600)
@@ -737,7 +740,7 @@ def team_ghost(p, laps: list[dict], out: Path, hook: list[str], sub: str, n_sec:
 
     c = P.Card(H_REEL, story=True)
     c.header(p)
-    for k, s in enumerate(hook):
+    for k, s in enumerate(SH.hook(hook)):
         c.text(0.5, 0.83 - k * 0.042, s, 44, weight=300)
     c.text(0.5, 0.83 - len(hook) * 0.042 - 0.005, f"{sub}, {speedup}x speed".upper(), 15, color=P.CYAN, weight=600, track=True)
 
@@ -836,7 +839,7 @@ def speed_swarm(p, D: dict, out: Path, hook: list[str], sub: str, sec_per_lap: f
 
     c = P.Card(H_REEL, story=True)
     c.header(p)
-    for k, s in enumerate(hook):
+    for k, s in enumerate(SH.hook(hook)):
         c.text(0.5, 0.83 - k * 0.042, s, 44, weight=300)
     c.text(0.5, 0.83 - len(hook) * 0.042 - 0.005, sub.upper(), 15, color=P.CYAN, weight=600, track=True)
     ax = c.fig.add_axes([0.16, 0.262, 0.78, 0.448])
@@ -937,7 +940,7 @@ def team_reveal(p, teams: list[dict], out: Path, hook: list[str], sub: str, step
     gmax = max(0.3, T[-1]["best"]["lap_s"] - lead)
     c = P.Card(H_REEL, story=True)
     c.header(p)
-    for k, s in enumerate(hook):
+    for k, s in enumerate(SH.hook(hook)):
         c.text(0.5, 0.83 - k * 0.042, s, 44, weight=300)
     c.text(0.5, 0.83 - len(hook) * 0.042 - 0.005, sub.upper(), 15, color=P.CYAN, weight=600, track=True)
     y0, dy = 0.695, min(0.042, 0.46 / n)
@@ -996,7 +999,7 @@ def longrun_dots(p, teams: list[dict], out: Path, hook: list[str], sub: str, rac
     lo, hi = min(min(med) - 1.2, allv.min() - 0.3), min(max(med) + 2.0, allv.max() + 0.3)   # no dot off the axis
     c = P.Card(H_REEL, story=True)
     c.header(p)
-    for k, s in enumerate(hook):
+    for k, s in enumerate(SH.hook(hook)):
         c.text(0.5, 0.83 - k * 0.042, s, 44, weight=300)
     c.text(0.5, 0.83 - len(hook) * 0.042 - 0.005, sub.upper(), 15, color=P.CYAN, weight=600, track=True)
     ax = c.fig.add_axes([0.27, 0.262, 0.67, 0.448])
@@ -1096,7 +1099,7 @@ def duel_lap(p, D: dict, S: dict, out: Path, hook: list[str], sub: str, names: d
     dy = 0.024 if kicker else 0.0                # the kicker sits under the header rule, the hook moves down
     if kicker:                                   # series line in champagne, e.g. 2026 TOP MOMENTS (7 Dec 2026)
         c.text(0.5, 0.836, kicker.upper(), 15, color=P.GOLD, weight=600, track=True)
-    for k, s in enumerate(hook):
+    for k, s in enumerate(SH.hook(hook)):
         c.text(0.5, 0.83 - dy - k * 0.042, s, 44, weight=300)
     banner = c.text(0.5, 0.83 - dy - len(hook) * 0.042 - 0.005, sub.upper(), 15, color=P.CYAN, weight=600, track=True)
 
