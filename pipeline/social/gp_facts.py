@@ -8,7 +8,7 @@ from __future__ import annotations
 
 # Compound colours as F1 broadcasts show them (project spec, Graphic 3).
 COMPOUND_COLOR = {"SOFT": "#FF3333", "MEDIUM": "#FFF200", "HARD": "#F2F4F7",
-                  "INTER": "#39B54A", "WET": "#00AEEF"}
+                  "INTER": "#39B54A", "INTERMEDIATE": "#39B54A", "WET": "#00AEEF"}   # timing says INTERMEDIATE
 
 def trio(t: dict) -> str:
     """Where the three nominated compounds sit in Pirelli's range: softest, hardest or middle."""

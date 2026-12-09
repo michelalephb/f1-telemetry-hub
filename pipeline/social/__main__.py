@@ -570,6 +570,9 @@ def highlight_number(sb, e: dict) -> int:
     from . import season_highlights as SH
     ids = [SH.session_id(x) for x in SH.PLAN]
     try:
+        approved = sb.table("ig_approvals").select("session_id").eq("session_id", SH.session_id(e)).execute().data
+        if not approved:                         # a preview for Michel shows its plan day; the post counts for real
+            return e["day"]
         done = {r["session_id"] for r in (sb.table("ig_posts").select("session_id").in_("session_id", ids)
                                             .eq("kind", "reel").eq("status", "published").execute().data or [])}
     except Exception as ex:                      # the number is cosmetic; never block a post on it
