@@ -103,3 +103,23 @@ def test_number_counts_published_highlights():
     sb = types.SimpleNamespace(table=lambda _: Q([{"session_id": APPROVED[0]}, {"session_id": APPROVED[1]}]))
     assert m.highlight_number(sb, SH.lookup(2026, 16, "tyre_stints")) == 3
     assert m.highlight_number(sb, SH.lookup(2026, 13, "duel_lap_50_ANT_RUS")) == 2
+
+
+def test_preview_shows_its_plan_day():
+    import pipeline.social.__main__ as m
+
+    class Q:
+        def __init__(self, t): self.t = t
+        def select(self, *_): return self
+        def in_(self, *_): return self
+        def eq(self, *_): return self
+        def execute(self): return types.SimpleNamespace(data=[] if self.t == "ig_approvals" else [{"session_id": APPROVED[0]}])
+
+    sb = types.SimpleNamespace(table=Q)
+    assert m.highlight_number(sb, SH.lookup(2026, 19, "replay_71_71")) == 3
+
+
+def test_wet_race_tyres_have_their_colours():
+    from pipeline.social.gp_facts import COMPOUND_COLOR
+    assert COMPOUND_COLOR["INTERMEDIATE"] == "#39B54A" and COMPOUND_COLOR["WET"] == "#00AEEF"
+    assert COMPOUND_COLOR["INTERMEDIATE"] != COMPOUND_COLOR["HARD"]

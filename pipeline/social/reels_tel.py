@@ -2230,7 +2230,8 @@ def tyre_stints(p, rows: list[dict], laps: int, out: Path, hook: list[str], sub:
     for k, cp in enumerate(used_c):                                 # legend
         xl = 0.5 + (k - (len(used_c) - 1) / 2) * 0.18
         c.fig.add_artist(plt.Rectangle((xl - 0.07, y_bot - 0.034), 0.022, 0.010, transform=c.fig.transFigure, fc=COMPOUND_COLOR[cp]))
-        c.text(xl - 0.042, y_bot - 0.029, cp, 12, color=P.TEXT, weight=600, ha="left", track=True)
+        c.text(xl - 0.042, y_bot - 0.029, "INTER" if cp == "INTERMEDIATE" else cp, 12, color=P.TEXT, weight=600,
+               ha="left", track=True)
     lap_t = c.text(0.5, 0.245, "", 44, weight=200)
     _foot(c, src)
     r_ = Reel(out)
