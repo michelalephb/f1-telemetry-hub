@@ -301,6 +301,9 @@ class Card:
         self.text(x, y, f"{gp_name(p).upper()} {p.season}", 16, weight=500, ha="left", track=True)
         self.text(0.94, y, f"ROUND {p.round}", 13, color=GOLD, weight=500, ha="right", track=True)
         self.rule(0.06, 0.94, y - 0.028 * H_POST / self.h, lw=0.6)
+        from . import season_highlights as SH     # 2026 highlights series banner (Michel, 8 Dec 2026)
+        if SH.ACTIVE and self.story:
+            SH.banner(self)
 
     def kicker(self, y, s, n=None, total=None):
         self.text(0.5, y, s.upper(), 16, color=CYAN, weight=600, track=True)

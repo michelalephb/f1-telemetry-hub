@@ -565,6 +565,19 @@ def main(argv=None) -> int:
             "hourly": cmd_hourly, "metrics": cmd_metrics, "optimize": cmd_optimize, "reel": cmd_reel, "news": cmd_news, "dms": cmd_dms}[a.cmd](a)
 
 
+def highlight_number(sb, e: dict) -> int:
+    """The number on a 2026 highlights banner: highlights already published, plus this one (8 Dec 2026)."""
+    from . import season_highlights as SH
+    ids = [SH.session_id(x) for x in SH.PLAN]
+    try:
+        done = {r["session_id"] for r in (sb.table("ig_posts").select("session_id").in_("session_id", ids)
+                                            .eq("kind", "reel").eq("status", "published").execute().data or [])}
+    except Exception as ex:                      # the number is cosmetic; never block a post on it
+        log.warning("highlights count: %s", ex)
+        return e["day"]
+    return len(done - {SH.session_id(e)}) + 1
+
+
 def cmd_reel(a) -> int:
     """Post one telemetry Reel now, outside its slot (Michel asked, 17 Nov). Same id as the slot, so it never
     posts twice. Nothing else is posted by this command."""
@@ -595,6 +608,11 @@ def cmd_reel(a) -> int:
     if row and row["status"] == "published":
         log.info("reel %s already published", a.reel)
         return 0
+    from . import season_highlights as SH        # 2026 highlights series: banner, hook, caption (8 Dec 2026)
+    hl = None if history else SH.lookup(w["season"], w["round"], a.reel)
+    if hl:
+        SH.activate(hl, highlight_number(sb, hl))
+        log.info("2026 highlights Reel, day %s of the plan, number %s on the banner", hl["day"], SH.ACTIVE["number"])
     if a.reel.startswith("carousel_"):          # animated carousel: still cover, video slides, still close (21 Nov)
         try:
             cb = reels_tel.build_carousel(p, a.reel, Path(a.out) / a.reel)
@@ -613,6 +631,9 @@ def cmd_reel(a) -> int:
         log.warning("reel %s: data not in yet, nothing posted", a.reel)
         return 0                                 # not a failure: no red run, no failure email (Michel, 21 Nov)
     video, cap = built
+    if hl:
+        cap = SH.caption(cap)
+        SH.activate(None)
     if history:                                  # history Reel in race week: ask who they back this weekend (23 Nov)
         from .captions import FAN_QUESTIONS
         cap = cap.replace(FAN_QUESTIONS[0], FAN_QUESTIONS[1])
