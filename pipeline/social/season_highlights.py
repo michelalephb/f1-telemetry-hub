@@ -44,78 +44,36 @@ def _d(day: int) -> str:
 # hook/lead None: the Reel has its own (the four duel laps carry theirs in reels_tel.TOP_MOMENTS).
 # Facts marked in "check" are checked against two outlets when the preview is built, before Michel sees it.
 _P = [
-    (1, 13, "duel_lap_50_ANT_RUS", "Masterclass", None, None, None, None),
-    (2, 16, "tyre_stints", "Race of the year", ["Rain at Sepang.", "Who called the tyres right?"],
-     "Sepang 2026, the Bahrain Grand Prix held in Malaysia, voted race of the year by Yahoo Sports. A downpour "
-     "and a red flag on the formation lap held the start for 93 minutes, only 9 cars started on intermediates, "
-     "and Verstappen took his first win of the season by 2.307 s from Antonelli.",
-     "Delays, tyres and margin: Motorsport.com race report. Race of the year: Yahoo Sports season awards. "
-     "First win of his season: Flashscore.", None),
-    (3, 19, "replay_71_71", "Champion", ["Lap 71 in Mexico City.", "Watch the car in P3."],
-     "Mexico City 2026. Antonelli crossed the line third and became Formula 1's youngest world champion at "
-     "20 years and 68 days, younger than Vettel in 2010 (23 years, 134 days), and the first Italian champion "
-     "since Alberto Ascari in 1953.",
-     "Age, records and result: Al Jazeera and GPblog; finishing order: official classification.", None),
-    (4, 13, "board_q", "First pole", ["Alpine on pole at Monza?", "Watch the last lap."],
-     "Monza 2026 qualifying. Pierre Gasly took the first pole of his career, 1:21.786, by 0.060 s from Russell "
-     "and 0.180 s from Piastri, at the track where he won his first Grand Prix in 2020.",
-     "Times and gaps: formula1.com and Sky Sports; official qualifying classification.", None),
-    (5, 15, "duel_lap_51_RUS_VER", "Closest finish", None, None, None, None),
-    (6, 20, "lap_chart", "Comeback", ["21st on the grid.", "Follow the Red Bull."],
-     "Interlagos 2026. A 30 place grid penalty for new engine parts and no Q2 lap left Verstappen 21st on the "
-     "grid. 71 laps later he was second, 14.602 s behind Norris, with no safety car to help.",
-     "Penalty, grid and gap: RacingNews365 and NL Times; official classification.", None),
-    (7, 19, "delta_q_ham_rus", "First Ferrari pole", ["0.009 s.", "Hamilton or Russell?"],
-     "Mexico City 2026 qualifying. Lewis Hamilton's first pole for Ferrari and the 105th of his career, "
-     "1:16.514, by 0.009 s from Russell, his first pole since Hungary 2023.",
-     "Times and records: formula1.com and RACER; official qualifying classification.", None),
-    (8, 1, "replay_1_1", "A new era", ["The first lap", "of the new rules."], None, None,
-     "lead and sources at build: Melbourne lap 1, RUS from pole, Mercedes 1-2 (formula1.com, FIA)"),
-    (9, 7, "race_trace_ham", "Best win", ["Lap 28. One stop.", "Watch Hamilton's line."],
-     "Barcelona 2026. Ferrari stopped Hamilton on lap 28 of 66, a virtual safety car for Alonso's Aston Martin "
-     "let him rejoin on fresher tyres, and he won by 20 s from Russell: his first Grand Prix win as a Ferrari "
-     "driver.", "Laps, margin and strategy: PlanetF1 and GPblog; official classification.", "margin to the 0.1 s"),
-    (10, 5, "duel_lap_62_HAM_VER", "Best overtake", None, None, None, None),
-    (11, 6, "lap_dna_q", "Five in a row", ["Monaco pole lap.", "Every metre of it."], None, None,
-     "lead at build: ANT pole, 5th straight win (GPblog + one more)"),
-    (12, 16, "overtakes_race", "Wet race passes", ["Sepang in the rain.", "Every pass, lap by lap."], None, None,
-     "lead at build: pass count from our data, Hamilton on Hadjar lap 53 (Motorsport.com)"),
-    (13, 17, "race_pace_duel_ver_lec", "Perfect weekend", ["Sprint win. Pole. Win.", "How big was the gap?"],
-     None, None, "lead at build: VER sprint and GP (Flashscore, Silverstone.co.uk)"),
-    (14, 21, "duel_lap_50_VER_NOR", "Close finish", None, None, None, None),
-    (15, 2, "race_trace_ant", "First win", ["Shanghai.", "The first of ten."], None, None,
-     "lead at build: ANT maiden win (formula1.com, Sky Sports)"),
-    (16, 15, "topspeed_race", "Top speed", ["The longest flat out run.", "Who was fastest?"], None, None,
-     "lead at build: speed trap from our data, Baku straight length (formula1.com)"),
-    (17, 11, "replay_1_1", "Lap 1", ["Hungaroring, lap 1.", "Watch Turn 3."], None, None,
-     "lead at build: PIA around NOR at Turn 3 (PlanetF1 + one more)"),
-    (18, 12, "ribbon_q", "Pole lap", ["Zandvoort pole lap.", "Every corner's speed."], None, None,
-     "lead at build: NOR pole and win (two outlets)"),
-    (19, 9, "race_trace_lec", "Best win", ["Silverstone.", "Leclerc from the front."], None, None,
-     "lead at build: LEC win, finish behind the safety car (Crash.net, Al Jazeera)"),
-    (20, 10, "overtakes_race", "Spa passes", ["Spa.", "Every pass, lap by lap."], None, None,
-     "lead at build: pass count from our data, HAD 21st to 6th (two outlets)"),
-    (21, 18, "ghost_q", "Pole lap", ["Austin pole.", "Two laps, one track."], None, None,
-     "lead at build: ANT pole and 9th win (GPblog + one more)"),
-    (22, 8, "race_pace_duel_rus_ver", "Race pace", ["Red Bull Ring.", "Russell against Verstappen."], None, None,
-     "lead at build: RUS win from pole, VER P2 (two outlets)"),
-    (23, 14, "tyre_stints", "New circuit", ["The first race at Madring.", "Every strategy."], None, None,
-     "lead at build: ANT win at the new Madrid track (two outlets)"),
-    (24, 3, "lap_dna_r", "Youngest leader", ["Suzuka.", "The lap of a leader."], None, None,
-     "lead at build: youngest championship leader (Al Jazeera, SI)"),
-    (25, 16, "duel_lap_53_HAM_HAD", "Podium pass", ["Lap 53 at Sepang.", "Hamilton hunts Hadjar."],
-     None, None, "lead at build: HAM passes HAD at Turn 1 on lap 53 for P3 (Motorsport.com + one more); "
-     "check the corner where our data places the pass"),
-    (26, 12, "race_trace_nor", "Pole to win", ["Zandvoort.", "Norris from the front."], None, None,
-     "lead at build: NOR win (two outlets)"),
-    (27, 4, "strengths_q", "Three in a row", ["Miami qualifying.", "Where was Mercedes quickest?"], None, None,
-     "lead at build: ANT pole, third straight win (GPblog + one more)"),
-    (28, 20, "overtakes_race", "Comeback", ["19 places.", "Every pass on the map."], None, None,
-     "lead at build: VER 21st to P2, pass count from our data"),
-    (29, 18, "race_pace_duel_ant_lec", "Race pace", ["Austin.", "Antonelli against Leclerc."], None, None,
-     "lead at build: ANT 9th win, LEC P2 (GPblog + one more)"),
-    (30, 2, "board_q", "Pole lap", ["Shanghai qualifying.", "Where it all started."], None, None,
-     "lead at build: ANT pole in China (two outlets)"),
+    (1, 13, 'duel_lap_50_ANT_RUS', 'Masterclass', None, None, None, None),
+    (2, 20, 'lap_chart', 'Comeback', ['21st on the grid.', 'Follow the Red Bull.'], 'Interlagos 2026. A 30 place grid penalty for new engine parts and no Q2 lap left Verstappen 21st on the grid. 71 laps later he was second, 14.602 s behind Norris, with no safety car to help.', 'Penalty, grid and gap: RacingNews365 and NL Times; official classification.', None),
+    (3, 19, 'replay_71_71', 'Champion', ['Lap 71 in Mexico City.', 'Watch the car in P3.'], "Mexico City 2026. Antonelli crossed the line third and became Formula 1's youngest world champion at 20 years and 68 days, younger than Vettel in 2010 (23 years, 134 days), and the first Italian champion since Alberto Ascari in 1953.", 'Age, records and result: Al Jazeera and GPblog; finishing order: official classification.', None),
+    (4, 13, 'board_q', 'First pole', ['Alpine on pole at Monza?', 'Watch the last lap.'], 'Monza 2026 qualifying. Pierre Gasly took the first pole of his career, 1:21.786, by 0.060 s from Russell and 0.180 s from Piastri, at the track where he won his first Grand Prix in 2020.', 'Times and gaps: formula1.com and Sky Sports; official qualifying classification.', None),
+    (5, 15, 'duel_lap_51_RUS_VER', 'Closest finish', None, None, None, None),
+    (6, 14, 'tyre_stints', 'New circuit', ['Norris led from pole.', 'Then came the VSC.'], "Madring 2026, the first Grand Prix at Madrid's new circuit. Norris led from pole until a virtual safety car for Stroll's stopped Aston Martin came out just as he passed the pit entrance; the cars behind stopped under it. Antonelli won by 4.3 s from Verstappen, Norris third.", 'VSC and margin: PlanetF1 and RACER race reports; official classification.', 'VSC lap differs between outlets (PlanetF1 lap 15, RACER end of lap 13): no lap number on screen or in the caption'),
+    (7, 19, 'delta_q_ham_rus', 'First Ferrari pole', ['0.009 s.', 'Hamilton or Russell?'], "Mexico City 2026 qualifying. Lewis Hamilton's first pole for Ferrari and the 105th of his career, 1:16.514, by 0.009 s from Russell, his first pole since Hungary 2023.", 'Times and records: formula1.com and RACER; official qualifying classification.', None),
+    (8, 1, 'replay_1_1', 'A new era', ['The first lap', 'of the new rules.'], None, None, 'lead and sources at build: Melbourne lap 1, RUS from pole, Mercedes 1-2 (formula1.com, FIA)'),
+    (9, 7, 'race_trace_ham', 'Best win', ['Barcelona.', 'Watch the gap to Hamilton.'], "Barcelona 2026. Hamilton won his first Grand Prix as a Ferrari driver, 20 s ahead of Russell, with Norris third; Antonelli's run of five straight wins ended with a retirement.", 'Result and margin: PlanetF1 and GPblog; official classification.', 'margin to the 0.1 s from our classification'),
+    (10, 5, 'duel_lap_62_HAM_VER', 'Best overtake', None, None, None, None),
+    (11, 6, 'lap_dna_q', 'Five in a row', ['Monaco pole lap.', 'Every metre of it.'], None, None, 'lead at build: ANT pole, 5th straight win (GPblog + one more)'),
+    (12, 20, 'overtakes_race', 'Comeback', ['19 places.', 'Every pass on the map.'], None, None, 'lead at build: VER 21st to P2, pass count from our data'),
+    (13, 17, 'race_pace_duel_ver_lec', 'Perfect weekend', ['Sprint win. Pole. Win.', 'How big was the gap?'], None, None, 'lead at build: VER sprint and GP (Flashscore, Silverstone.co.uk)'),
+    (14, 21, 'duel_lap_50_VER_NOR', 'Close finish', None, None, None, None),
+    (15, 2, 'race_trace_ant', 'First win', ['Shanghai.', 'The first of ten.'], None, None, 'lead at build: ANT maiden win (formula1.com, Sky Sports)'),
+    (16, 15, 'topspeed_race', 'Top speed', ['The longest flat out run.', 'Who was fastest?'], None, None, 'lead at build: speed trap from our data, Baku straight length (formula1.com)'),
+    (17, 11, 'replay_1_1', 'Lap 1', ['Hungaroring, lap 1.', 'Watch Turn 3.'], None, None, 'lead at build: PIA around NOR at Turn 3 (PlanetF1 + one more)'),
+    (18, 12, 'ribbon_q', 'Pole lap', ['Zandvoort pole lap.', "Every corner's speed."], None, None, 'lead at build: NOR pole and win (two outlets)'),
+    (19, 9, 'race_trace_lec', 'Best win', ['Silverstone.', 'Leclerc from the front.'], None, None, 'lead at build: LEC win, finish behind the safety car (Crash.net, Al Jazeera)'),
+    (20, 10, 'overtakes_race', 'Spa passes', ['Spa.', 'Every pass, lap by lap.'], None, None, 'lead at build: pass count from our data, HAD 21st to 6th (two outlets)'),
+    (21, 18, 'ghost_q', 'Pole lap', ['Austin pole.', 'Two laps, one track.'], None, None, 'lead at build: ANT pole and 9th win (GPblog + one more)'),
+    (22, 8, 'race_pace_duel_rus_ver', 'Race pace', ['Red Bull Ring.', 'Russell against Verstappen.'], None, None, 'lead at build: RUS win from pole, VER P2 (two outlets)'),
+    (23, 7, 'tyre_stints', 'Winning strategy', ['Lap 28. One stop.', "Hamilton's winning call."], None, None, 'lead at build: Ferrari stopped HAM lap 28 of 66, VSC for Alonso (PlanetF1 + one more); check OpenF1 stints match the reports (Sepang 2026 stints were corrupt)'),
+    (24, 3, 'lap_dna_r', 'Youngest leader', ['Suzuka.', 'The lap of a leader.'], None, None, 'lead at build: youngest championship leader (Al Jazeera, SI)'),
+    (25, 16, 'duel_lap_53_HAM_HAD', 'Podium pass', ['Lap 53 at Sepang.', 'Hamilton hunts Hadjar.'], None, None, 'lead at build: HAM passes HAD at Turn 1 on lap 53 for P3 (Motorsport.com + one more); check the corner where our data places the pass; Sepang 2026 OpenF1 stints were corrupt, so check positions and the pass against the reports first'),
+    (26, 12, 'race_trace_nor', 'Pole to win', ['Zandvoort.', 'Norris from the front.'], None, None, 'lead at build: NOR win (two outlets)'),
+    (27, 4, 'strengths_q', 'Three in a row', ['Miami qualifying.', 'Where was Mercedes quickest?'], None, None, 'lead at build: ANT pole, third straight win (GPblog + one more)'),
+    (28, 1, 'overtakes_race', 'A new era', ['The first race of the new rules.', 'Every pass on the map.'], None, None, 'lead at build: RUS win, Mercedes 1 2, pass count from our data (formula1.com, FIA)'),
+    (29, 18, 'race_pace_duel_ant_lec', 'Race pace', ['Austin.', 'Antonelli against Leclerc.'], None, None, 'lead at build: ANT 9th win, LEC P2 (GPblog + one more)'),
+    (30, 2, 'board_q', 'Pole lap', ['Shanghai qualifying.', 'Where it all started.'], None, None, 'lead at build: ANT pole in China (two outlets)'),
 ]
 
 PLAN = [{"day": d, "date": _d(d), "round": r, "kind": k, "category": c, "hook": h, "lead": ld, "src": s,
@@ -169,12 +127,17 @@ def caption(cap: str) -> str:
     if e.get("lead"):
         head.append(e["lead"])
     out = "\n\n".join(head) + "\n\n" + "\n".join(body).strip()
-    if e.get("src"):
-        out = out.replace("\n\n📐 ", f"\n\n📐 {e['src']} ", 1) if "\n\n📐 " in out else out + f"\n\n📐 {e['src']}"
     out = re.sub(r"\n{3,}", "\n\n", out)
-    # the question sits right above the footer block, where the Reel's own question was
     parts = out.split("\n\n")
+    # sources and the question sit right above the footer block (link, data note, tags)
     at = next((i for i, x in enumerate(parts) if x.startswith("🔗") or x.startswith("#")), len(parts))
+    if e.get("src"):
+        k = next((i for i, x in enumerate(parts) if x.startswith("📐 ")), None)
+        if k is not None:
+            parts[k] = f"📐 {e['src']} " + parts[k][2:].lstrip()
+        else:
+            parts.insert(at, f"📐 {e['src']}")
+            at += 1
     parts.insert(at, QUESTION)
     from .captions import clean
     return clean("\n\n".join(parts).replace("#RaceWeek", TAG))

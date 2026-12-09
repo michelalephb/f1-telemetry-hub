@@ -41,9 +41,10 @@ def test_the_four_approved_duels_are_spread_out():
 
 
 def test_lookup_and_hook():
-    e = SH.lookup(2026, 16, "tyre_stints")
+    e = SH.lookup(2026, 20, "lap_chart")
     assert e and e["day"] == 2
-    assert SH.lookup(2025, 16, "tyre_stints") is None
+    assert SH.lookup(2025, 20, "lap_chart") is None
+    assert SH.lookup(2026, 16, "tyre_stints") is None     # Sepang stints in OpenF1 are corrupt (8 Dec 2026)
     assert SH.hook(["own"]) == ["own"]
     SH.activate(e, 2)
     assert SH.hook(["own"]) == e["hook"]
@@ -101,7 +102,7 @@ def test_number_counts_published_highlights():
         def execute(self): return types.SimpleNamespace(data=self.data)
 
     sb = types.SimpleNamespace(table=lambda _: Q([{"session_id": APPROVED[0]}, {"session_id": APPROVED[1]}]))
-    assert m.highlight_number(sb, SH.lookup(2026, 16, "tyre_stints")) == 3
+    assert m.highlight_number(sb, SH.lookup(2026, 20, "lap_chart")) == 3
     assert m.highlight_number(sb, SH.lookup(2026, 13, "duel_lap_50_ANT_RUS")) == 2
 
 
@@ -123,3 +124,13 @@ def test_wet_race_tyres_have_their_colours():
     from pipeline.social.gp_facts import COMPOUND_COLOR
     assert COMPOUND_COLOR["INTERMEDIATE"] == "#39B54A" and COMPOUND_COLOR["WET"] == "#00AEEF"
     assert COMPOUND_COLOR["INTERMEDIATE"] != COMPOUND_COLOR["HARD"]
+
+
+def test_sources_go_above_the_footer_when_the_reel_has_none():
+    SH.activate(SH.lookup(2026, 20, "lap_chart"), 2)
+    cap = ("🏁 Interlagos 2026, every driver's position lap by lap.\n\n💬 Who was your favourite driver today?\n\n"
+           "🔗 Every lap, every corner: f1telemetryhub.com (link in bio)\n\n📊 Data: OpenF1.\n\n#F1 #BrazilGP #RaceWeek")
+    out = SH.caption(cap)
+    parts = out.split("\n\n")
+    assert parts[-1].startswith("#") and "RacingNews365" in out
+    assert out.index("📐 ") < out.index(SH.QUESTION) < out.index("🔗")
