@@ -1,0 +1,14 @@
+{
+ "season": 2026,
+ "round": 23,
+ "url": "https://raw.githubusercontent.com/michelalephb/f1-telemetry-hub/351b929c9f65a9fc1676ef574c8be4dfe6d98ccb/prebuilt/f1th_reel3d_q_had_ham_yas_20261205_v01.mp4",
+ "sha256": "0f3d584c68ac60db2f843d9033241dc93dd63576169d39ead07a7dbd53cfb14e",
+ "approved": "Michel, in chat, 5 Dec 2026 ~12:15 PM PT: \"Ok good let's test them\" after seeing this file (3D qualifying laps, Albano style, ANT vs HAD then HAD vs HAM)",
+ "caption": [
+  "🎥 Hadjar vs Hamilton, Q3 in Abu Dhabi, flown in 3D. 0.269 s between them.",
+  "🔴 HAM is ahead through sector 1, by 0.020 s, and quicker at the top of the back straight: 326 km/h against 323 km/h.",
+  "🔵 HAD takes 0.116 s in sector 2 and 0.173 s in sector 3. On the run to Turn 5: 293 km/h against 288 km/h.",
+  "📏 Lap times: HAD 1:23.956, HAM 1:24.225. The track turns the colour of whoever gains in each of 22 mini sectors.",
+  "📐 Speed: OpenF1 car data. Lap and sector times: official timing. Gap read where both cars are flat out, good to about 0.03 s. 3D idea inspired by Federico Albano."
+ ]
+}
