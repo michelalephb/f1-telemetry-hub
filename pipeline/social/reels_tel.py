@@ -2102,7 +2102,8 @@ def race_trace(p, rows: list[dict], laps: int, out: Path, hook: list[str], sub: 
     for lap_e, lab_e in (events or []):
         ln_e = ax.axvline(lap_e, color=P.GOLD, lw=1.6, ls=(0, (4, 4)), zorder=1, visible=False)
         tx_e = ax.text(lap_e + laps * 0.01, -up * 0.92, lab_e, fontsize=11, color=P.GOLD, family=P.FONT, weight=700,
-                       va="top", visible=False)
+                       va="top", visible=False, zorder=6,        # above the traces (Barcelona 2026: pit spikes hid the H)
+                       bbox=dict(boxstyle="square,pad=0.15", fc=getattr(P, "BG", "#0B0E14"), ec="none"))
         ev_art.append((lap_e, ln_e, tx_e))
     if box:
         bx = ax.axvspan(box[0], laps, color=P.GOLD, alpha=0.07, zorder=0, visible=False)
