@@ -299,6 +299,16 @@ OFFICIAL_RACE_GAPS: dict = {
             ],
         },
     },
+    "BARCELONA": {
+        2026: {   # highlights day 9: timing at the lap end said RUS +19.5 and PIA +58.5
+            "standings": [["HAM", "66 laps"], ["RUS", "+19.561"], ["NOR", "+23.719"], ["VER", "+40.497"],
+                          ["PIA", "+58.661"]],
+            "sources": [
+                "https://www.formula1.com/en/latest/article/hamilton-claims-stellar-maiden-grand-prix-victory-for-ferrari-in-barcelona-as-antonelli-suffers-shock-retirement.4yCXiPLHUdcnl2BwNpqUIa",
+                "https://www.planetf1.com/news/barcelona-grand-prix-2026-report",
+            ],
+        },
+    },
 }
 
 # Session reports from the news, posted within the hour after each session even before timing data is out

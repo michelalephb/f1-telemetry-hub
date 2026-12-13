@@ -4096,7 +4096,8 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
                    (f"⏱️ Lap {W['worst_lap']}: {ref_c} {W['worst']:.1f} s behind the leader with {int(RR['n']) - W['worst_lap']} laps to go, "
                     f"his largest gap of the final stint."
                     if W["worst"] >= 3 else None),
-                   (f"🛞 {ref_c} pitted on lap " + " and lap ".join(str(q) for q in W["pits"]) +
+                   (f"🛞 {ref_c} pitted at the end of lap{'s' if len(W['pits']) > 1 else ''} " +
+                    " and ".join(filter(None, [", ".join(str(q) for q in W["pits"][:-1]), str(W["pits"][-1])])) +
                     (f"; the final stint ran {W['stint']} laps." if W["pits"] else ".")) if W["pits"] else None,
                    "🏁 At the flag: " + ", ".join(f"{r['code']} {RR['final'][r['code']]}" for r in rows) + ".",
                    "📐 Gap at the end of every lap from official timing via OpenF1; dots are pit stops.",
