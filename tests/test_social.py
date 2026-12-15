@@ -714,6 +714,23 @@ def test_held_reel_preview_refreshed_only_on_a_manual_rebuild(tmp_path, monkeypa
     assert report[-1]["status"] == "held for approval (rebuilt)"
 
 
+def test_posted_reel_row_keeps_the_caption_that_was_sent(tmp_path, monkeypatch):
+    """Montreal duel, 15 Dec 2026: the row still showed the caption of the preview held before the series began."""
+    from pipeline.social import __main__ as m
+    saved, sent = [], []
+    monkeypatch.setattr(m, "approved", lambda sb, sid: True)
+    monkeypatch.setattr(m, "is_trial", lambda sb, sid: False)
+    monkeypatch.setattr(m, "save_row", lambda sb, row: saved.append(row) or row)
+    monkeypatch.setattr(m, "resume", lambda *a, **k: True)
+
+    class IG:
+        def send_reel(self, video, cover, caption, rid, trial=False):
+            sent.append(caption)
+    built = {"video": tmp_path / "v.mp4", "cover": None, "caption": "as sent"}
+    assert m.send_files(None, IG(), "2026_05_PREVIEW_REEL_X", "reel", "session", built, 1, {}, []) is True
+    assert sent == ["as sent"] and saved[0]["status"] == "queued" and saved[0]["caption"] == "as sent"
+
+
 def test_caption_keeps_race_week_question():
     """A race week caption keeps "who are you backing" although #RaceWeek in the tags reads like a session (23 Nov)."""
     from pipeline.social.captions import clean
