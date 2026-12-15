@@ -117,13 +117,20 @@ def banner(card) -> None:
     card.text(0.5, y, banner_text(), 17, color="#0B0B0C", weight=700, track=True, zorder=21)
 
 
+NAMES = {"Ferrari", "Spa"}                       # proper names in a category keep their capital
+
+
+def category_text(e: dict) -> str:
+    return " ".join(w if w in NAMES else w.lower() for w in e["category"].split())
+
+
 def caption(cap: str) -> str:
     """The moment first, under the series line; one season question; #F1Highlights."""
     e = ACTIVE
     if not e:
         return cap
     body = [ln for ln in cap.split("\n") if not ln.startswith("💬 ")]
-    head = [f"🏆 2026 season highlights, {e['number']} of {TOTAL}: {e['category'].lower()}."]
+    head = [f"🏆 2026 season highlights, {e['number']} of {TOTAL}: {category_text(e)}."]
     if e.get("lead"):
         head.append(e["lead"])
     out = "\n\n".join(head) + "\n\n" + "\n".join(body).strip()

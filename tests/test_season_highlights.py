@@ -140,3 +140,8 @@ def test_event_tag_keeps_accented_letters():
     from pipeline.social.captions import event_tag
     assert event_tag("São Paulo Grand Prix") == "#SaoPauloGP"
     assert event_tag("Mexico City Grand Prix") == "#MexicoCityGP"
+
+
+def test_proper_names_keep_their_capital_in_the_series_line():
+    txt = {e["day"]: SH.category_text(e) for e in SH.PLAN}
+    assert txt[7] == "first Ferrari pole" and txt[20] == "Spa passes" and txt[10] == "best overtake"
