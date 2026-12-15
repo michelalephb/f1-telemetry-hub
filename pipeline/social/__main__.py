@@ -227,7 +227,9 @@ def send_files(sb, ig: UploadPost, sid: str, kind: str, story: str, built: dict,
         log.info("HELD for approval%s: %s preview %s", " (rebuilt, new preview)" if rebuilt else "", sid, url)
         report.append(entry | {"status": "held for approval" + (" (rebuilt)" if rebuilt else ""), "preview": url})
         return False
-    save_row(sb, key | {"status": "queued", "container_id": f"up:{rid}", "attempts": attempts, "error": None})
+    # the caption as sent: a Reel held before a caption change kept its old text here after posting (15 Dec 2026)
+    save_row(sb, key | {"status": "queued", "container_id": f"up:{rid}", "attempts": attempts, "error": None,
+                        "caption": built["caption"]})
     try:
         if kind == "reel":
             ig.send_reel(str(built["video"]), str(built["cover"]) if built["cover"] else None, built["caption"], rid,
