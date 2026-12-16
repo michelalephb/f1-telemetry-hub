@@ -145,3 +145,14 @@ def test_event_tag_keeps_accented_letters():
 def test_proper_names_keep_their_capital_in_the_series_line():
     txt = {e["day"]: SH.category_text(e) for e in SH.PLAN}
     assert txt[7] == "first Ferrari pole" and txt[20] == "Spa passes" and txt[10] == "best overtake"
+
+
+def test_interlagos_overtakes_map_follows_verstappen():
+    from pipeline.social.reels_tel import focus_colors
+    cols = {"VER": "#3671C6", "HAD": "#3671C6", "NOR": "#FF8000"}
+    SH.activate(SH.lookup(2026, 20, "overtakes_race"))
+    shown, legend = focus_colors(cols, SH.focus())
+    assert shown["VER"] == "#3671C6" and shown["HAD"] == shown["NOR"] != "#3671C6"
+    assert [x[0] for x in legend] == ["VER", "EVERYONE ELSE"]
+    SH.activate(SH.lookup(2026, 10, "overtakes_race"))         # Spa keeps every team colour
+    assert focus_colors(cols, SH.focus()) == (cols, None)
