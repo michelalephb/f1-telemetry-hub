@@ -2252,11 +2252,19 @@ def tyre_stints(p, rows: list[dict], laps: int, out: Path, hook: list[str], sub:
     return r_.close()
 
 
+def focus_colors(colors: dict[str, str], who: str | None) -> tuple[dict[str, str], list | None]:
+    """Colours and legend of an overtakes map that follows one driver: his own colour, everyone else grey."""
+    if not who or who not in colors:
+        return colors, None
+    grey = "#5D6573"
+    return {k: v if k == who else grey for k, v in colors.items()}, [(who, colors[who]), ("EVERYONE ELSE", P.MUTED)]
+
+
 def overtakes_map(p, ref: dict, passes: list[dict], laps: int, out: Path, hook: list[str], sub: str,
                   colors: dict[str, str], corner_fracs: dict[str, float] | None = None,
                   src: str = "On track passes: OpenF1 position swaps, pit stop swaps and safety car laps removed",
                   mark: str | None = None, counter_label: str = "POSITION SWAPS ON TRACK", legend: list | None = None,
-                  final: tuple[str, str] | None = None, show_laps: bool = True) -> Path:
+                  final: tuple[str, str] | None = None, show_laps: bool = True, focus: str | None = None) -> Path:
     """Every on track pass of the race (Michel, 21 Nov): a big counter ticks up lap by lap and each pass pops onto
     the map where it happened, in the overtaking driver's colour, so the overtaking hot spots build up on their own.
     Ends on the total, the hot spot and the top overtaker. passes: [{lap, frac (share of the lap), who, whom}]."""
@@ -2290,7 +2298,9 @@ def overtakes_map(p, ref: dict, passes: list[dict], laps: int, out: Path, hook: 
         x = laps * i / n
         m = int(np.searchsorted(when, x, side="right"))
         while added < m:                                            # one marker per pass, added as it happens
-            mp.plot([px[added]], [py[added]], "o", ms=12, color=cols[added], alpha=0.9, mec="#0B0E14", mew=1, zorder=5)
+            own = focus and passes[order[added]]["who"] == focus    # the followed driver stays on top of the crowd
+            mp.plot([px[added]], [py[added]], "o", ms=17 if own else 12, color=cols[added], alpha=1 if own else 0.9,
+                    mec=P.TEXT if own else "#0B0E14", mew=1.5 if own else 1, zorder=6.5 if own else 5)
             added += 1
         if m:
             age = x - when[:m]
@@ -3975,6 +3985,7 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
         cap = _cap(p, kind, *strength_caption(p, D, cn, "best qualifying laps" if pick else None,
                                               "strip" in STRENGTH_ROWS.get(kind, ()), sess if pick and len(set(sess.values())) > 1 else None))
     elif kind == "overtakes_race":              # every on track pass, every race (Michel, 21 Nov)
+        from . import season_highlights as SH
         try:
             O = overtake_data(oc, p.season, ck, rot)
             ref = lap_of(oc, p.season, ck, "Race", rot)
@@ -3992,8 +4003,9 @@ def build(p, kind: str, out: Path) -> tuple[Path, str] | None:
         log.info("PASSES_JSON " + json.dumps({"passes": O["passes"], "raw": O["raw"], "laps": O["laps"], "neutral": O["neutral"],
                                               "ref": {k: ref[k] for k in ("x", "y", "dist", "t", "speed", "code", "lap_s")}},
                                              separators=(",", ":")))
+        shown, legend = focus_colors(O["colors"], SH.focus())
         overtakes_map(p, ref, O["passes"], O["laps"], video, [f"{len(O['passes'])} position swaps", "after lap 1. Watch them"],
-                      f"{name} {p.season}, every position swap on track", O["colors"], cf)
+                      f"{name} {p.season}, every position swap after lap 1", shown, cf, legend=legend, focus=SH.focus())
         tops = {}
         for q in O["passes"]:
             tops[q["who"]] = tops.get(q["who"], 0) + 1

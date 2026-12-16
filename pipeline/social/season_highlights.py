@@ -55,7 +55,7 @@ _P = [
     (9, 7, 'race_trace_ham', 'Best win', ['Barcelona.', 'Watch the gap to Hamilton.'], "Barcelona 2026. Hamilton won his first Grand Prix as a Ferrari driver, 19.561 s ahead of Russell, with Norris third. Antonelli, the championship leader, retired with a mechanical problem on lap 62 of 66, and Mercedes' unbeaten start to the season ended after six wins.", 'Result, margin and retirement: FIA and formula1.com; Mercedes streak: FIA and PlanetF1; official classification.', None),
     (10, 5, 'duel_lap_62_HAM_VER', 'Best overtake', None, None, None, None),
     (11, 6, 'lap_dna_q', 'Five in a row', ['Monaco pole lap.', 'Every metre of it.'], "Monaco 2026 qualifying. Antonelli took pole on his final attempt, 1:12.051, by 0.043 s from Verstappen and 0.228 s from Hamilton. A day later he won the race from pole, 6.271 s ahead of Hamilton: his fifth win in a row, and at 19 he became the youngest winner of the Monaco Grand Prix.", 'Pole and gaps: FIA and formula1.com; race, margin and streak: FIA and Sky Sports; youngest winner: formula1.com and Sky Sports; official classification.', None),
-    (12, 20, 'overtakes_race', 'Comeback', ['19 places.', 'Every pass on the map.'], None, None, 'lead at build: VER 21st to P2, pass count from our data'),
+    (12, 20, 'overtakes_race', 'Comeback', ['He gained 19 places.', 'Watch the blue dots.'], "Interlagos 2026. Verstappen started 21st after a 30 place engine penalty and finished second, 14.602 s behind Norris: 19 places gained in a race without a safety car. He was past Hamilton, Piastri and Albon by lap 5, and took second on lap 38, when Red Bull told Hadjar to let him through.", 'Penalty: F1 Fansite and RacingNews365; grid and no safety car: F1 Fansite and BigDataF1; margin: Silverstone.co.uk and Grande Prêmio; early passes and team order: Grande Prêmio and F1 Fansite; official classification. The lap 38 swap with Hadjar is in our count.', None),
     (13, 17, 'race_pace_duel_ver_lec', 'Perfect weekend', ['Sprint win. Pole. Win.', 'How big was the gap?'], None, None, 'lead at build: VER sprint and GP (Flashscore, Silverstone.co.uk)'),
     (14, 21, 'duel_lap_50_VER_NOR', 'Close finish', None, None, None, None),
     (15, 2, 'race_trace_ant', 'First win', ['Shanghai.', 'The first of ten.'], None, None, 'lead at build: ANT maiden win (formula1.com, Sky Sports)'),
@@ -79,6 +79,9 @@ _P = [
 PLAN = [{"day": d, "date": _d(d), "round": r, "kind": k, "category": c, "hook": h, "lead": ld, "src": s,
          "check": ck, "family": family(k)} for d, r, k, c, h, ld, s, ck in _P]
 
+# overtakes_race days that follow one driver: his passes in his colour, everyone else's in grey
+FOCUS = {12: "VER"}
+
 ACTIVE: dict | None = None                       # the plan entry of the Reel being built, with its number
 
 
@@ -100,6 +103,11 @@ def activate(e: dict | None, number: int | None = None) -> None:
 def hook(lines):
     """The plan's hook for the active Reel, else the Reel's own."""
     return ACTIVE["hook"] if ACTIVE and ACTIVE.get("hook") else lines
+
+
+def focus() -> str | None:
+    """The driver the active overtakes map follows, if any."""
+    return FOCUS.get(ACTIVE["day"]) if ACTIVE else None
 
 
 def banner_text(e: dict | None = None) -> str:
