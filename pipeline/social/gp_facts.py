@@ -309,6 +309,17 @@ OFFICIAL_RACE_GAPS: dict = {
             ],
         },
     },
+    "SHANGHAI": {
+        2026: {   # highlights day 15: timing at the lap end said RUS +5.4 and HAM +25.2
+            "standings": [["ANT", "56 laps"], ["RUS", "+5.515"], ["HAM", "+25.267"], ["LEC", "+28.894"],
+                          ["BEA", "+57.268"]],
+            "sources": [
+                "https://www.formula1.com/en/latest/article/antonelli-beats-russell-to-maiden-f1-victory-in-china-as-hamilton-takes.5aJsWCPiRhp2euZctEwEYA",
+                "https://www.the-race.com/formula-1/f1-chinese-gp-2026-race-results/",
+                "https://api.fia.com/news/f1-antonelli-takes-first-grand-prix-win-ahead-russell-and-hamilton",
+            ],
+        },
+    },
 }
 
 # Session reports from the news, posted within the hour after each session even before timing data is out
